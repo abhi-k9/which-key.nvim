@@ -208,11 +208,11 @@ M.bufs = {} ---@type table<number,wk.Buffer>
 
 ---@param opts? wk.Filter
 function M.get(opts)
-  M.cleanup()
   opts = opts or {}
   local buf = resolve_buf(opts.buf)
 
   if not vim.api.nvim_buf_is_valid(buf) then
+    M.bufs[buf] = nil
     return
   end
 
@@ -226,7 +226,11 @@ function M.get(opts)
     return
   end
 
-  M.bufs[buf] = M.bufs[buf] or Buf.new(buf)
+  if not M.bufs[buf] then
+    -- Catch wipes performed with autocmds disabled before growing the cache.
+    M.cleanup()
+    M.bufs[buf] = Buf.new(buf)
+  end
   return M.bufs[buf]:get(opts)
 end
 
@@ -240,8 +244,13 @@ end
 
 ---@param opts? wk.Filter
 function M.clear(opts)
-  M.cleanup()
   opts = opts or {}
+  if not opts.buf then
+    M.cleanup()
+  elseif not vim.api.nvim_buf_is_valid(opts.buf) then
+    M.bufs[opts.buf] = nil
+    return
+  end
   ---@type number[]
   local bufs = opts.buf and { resolve_buf(opts.buf) } or vim.tbl_keys(M.bufs)
   for _, b in ipairs(bufs) do

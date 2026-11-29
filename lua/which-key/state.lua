@@ -142,6 +142,20 @@ function M.setup()
     end,
   })
 
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    callback = function(ev)
+      if Buf.bufs[ev.buf] then
+        -- A rename also fires BufWipeout, but the same buffer survives.
+        vim.schedule(function()
+          if not vim.api.nvim_buf_is_valid(ev.buf) then
+            Buf.bufs[ev.buf] = nil
+          end
+        end)
+      end
+    end,
+  })
+
   local current_buf = vim.api.nvim_get_current_buf()
   vim.api.nvim_create_autocmd({ "BufEnter" }, {
     group = group,

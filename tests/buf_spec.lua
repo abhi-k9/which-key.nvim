@@ -48,3 +48,34 @@ describe("buffer lifecycle", function()
     assert.same(vim.empty_dict(), map)
   end)
 end)
+
+describe("buffer cache eviction", function()
+  it("keeps renamed buffers and evicts wiped buffers without another lookup", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    Buf.get({ buf = buf, mode = "n" })
+    local cached = Buf.bufs[buf]
+    vim.api.nvim_buf_set_name(buf, vim.fn.tempname())
+    local drained = false
+    vim.schedule(function()
+      drained = true
+    end)
+    assert(vim.wait(500, function()
+      return drained
+    end))
+    assert.equal(cached, Buf.bufs[buf])
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert(vim.wait(500, function()
+      return Buf.bufs[buf] == nil
+    end))
+  end)
+
+  it("prunes a missed wipe before caching a new buffer", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    Buf.get({ buf = buf, mode = "n" })
+    vim.cmd("noautocmd bwipeout! " .. buf)
+    local other = vim.api.nvim_create_buf(false, true)
+    Buf.get({ buf = other, mode = "n" })
+    assert.is_nil(Buf.bufs[buf])
+    vim.api.nvim_buf_delete(other, { force = true })
+  end)
+end)

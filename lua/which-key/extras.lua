@@ -1,6 +1,6 @@
 local M = {}
 
----@type table<string, fun():wk.Spec>
+---@type table<string, fun(keys?: string[]):wk.Spec>
 M.expand = {}
 
 ---@return number[]
@@ -16,19 +16,24 @@ function M.bufname(buf)
   return name == "" and "[No Name]" or vim.fn.fnamemodify(name, ":~:.")
 end
 
+local digits = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
+
 ---@param spec wk.Spec[]
-function M.add_keys(spec)
+---@param keys? string[]
+function M.add_keys(spec, keys)
+  keys = keys or digits
   table.sort(spec, function(a, b)
     return a.desc < b.desc
   end)
-  spec = vim.list_slice(spec, 1, 10)
+  spec = vim.list_slice(spec, 1, #keys)
   for i, v in ipairs(spec) do
-    v[1] = tostring(i - 1)
+    v[1] = keys[i]
   end
   return spec
 end
 
-function M.expand.buf()
+---@param keys? string[]
+function M.expand.buf(keys)
   local ret = {} ---@type wk.Spec[]
 
   for _, buf in ipairs(M.bufs()) do
@@ -36,16 +41,19 @@ function M.expand.buf()
     ret[#ret + 1] = {
       "",
       function()
-        vim.api.nvim_set_current_buf(buf)
+        if vim.api.nvim_buf_is_valid(buf) then
+          vim.api.nvim_set_current_buf(buf)
+        end
       end,
       desc = name,
       icon = { cat = "file", name = name },
     }
   end
-  return M.add_keys(ret)
+  return M.add_keys(ret, keys)
 end
 
-function M.expand.win()
+---@param keys? string[]
+function M.expand.win(keys)
   ---@type wk.Spec[]
   local ret = {}
   local current = vim.api.nvim_get_current_win()
@@ -57,14 +65,16 @@ function M.expand.win()
       ret[#ret + 1] = {
         "",
         function()
-          vim.api.nvim_set_current_win(win)
+          if vim.api.nvim_win_is_valid(win) then
+            vim.api.nvim_set_current_win(win)
+          end
         end,
         desc = name,
         icon = { cat = "file", name = name },
       }
     end
   end
-  return M.add_keys(ret)
+  return M.add_keys(ret, keys)
 end
 
 return M

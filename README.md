@@ -284,6 +284,11 @@ Two examples are included in `which-key.extras`:
 - `require("which-key.extras").expand.buf`: creates numerical key to buffer mappings
 - `require("which-key.extras").expand.win`: creates numerical key to window mappings
 
+Both pickers default to keys 0–9. Pass an ordered list of distinct keys to
+choose the shortcuts and the maximum number of targets. For example,
+`expand.buf({ "a", "s", "d", "f" })` shows up to four buffers. A list longer
+than ten gives access to more targets.
+
 ```lua
 local wk = require("which-key")
 wk.add({
