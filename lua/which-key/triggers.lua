@@ -132,6 +132,7 @@ end
 
 ---@param mode wk.Mode
 function M.detach(mode)
+  M.suspended[mode] = nil
   M.update(mode, {})
 end
 
