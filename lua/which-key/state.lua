@@ -69,8 +69,11 @@ function M.setup()
       if ev.event == "FocusGained" then
         hide:stop()
       elseif M.state then
+        local state = M.state
         hide:start(5000, 0, function()
-          vim.api.nvim_input("<esc>")
+          if M.state == state then
+            vim.api.nvim_input("<esc>")
+          end
         end)
       end
     end,
@@ -327,7 +330,11 @@ function M.start(opts)
     show = opts.defer ~= true,
   }
 
-  if not M.check(M.state) then
+  local state = M.state
+  if not M.check(state) then
+    if M.state == state then
+      M.stop()
+    end
     Util.debug("executed")
     Util.trace()
     return true

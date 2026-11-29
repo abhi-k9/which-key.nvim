@@ -92,12 +92,17 @@ function M:show(opts)
   local ei = vim.go.eventignore
   vim.go.eventignore = "all"
 
-  self.buf = vim.api.nvim_create_buf(false, true)
-  Util.bo(self.buf, self.opts.bo or {})
-  self.win = vim.api.nvim_open_win(self.buf, false, win_opts)
-  Util.wo(self.win, self.opts.wo or {})
-
+  local ok, err = pcall(function()
+    self.buf = vim.api.nvim_create_buf(false, true)
+    Util.bo(self.buf, self.opts.bo or {})
+    self.win = vim.api.nvim_open_win(self.buf, false, win_opts)
+    Util.wo(self.win, self.opts.wo or {})
+  end)
   vim.go.eventignore = ei
+  if not ok then
+    self:hide()
+    error(err, 0)
+  end
 end
 
 ---@param up boolean

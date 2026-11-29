@@ -151,10 +151,14 @@ local Buf = {}
 Buf.__index = Buf
 
 ---@param buf? number
+local function resolve_buf(buf)
+  return (not buf or buf == 0) and vim.api.nvim_get_current_buf() or buf
+end
+
+---@param buf? number
 function Buf.new(buf)
   local self = setmetatable({}, Buf)
-  buf = buf or 0
-  self.buf = buf == 0 and vim.api.nvim_get_current_buf() or buf
+  self.buf = resolve_buf(buf)
   self.modes = {}
   return self
 end
@@ -162,7 +166,7 @@ end
 ---@param opts? wk.Filter
 function Buf:clear(opts)
   opts = opts or {}
-  assert(not opts.buf or opts.buf == self.buf, "buffer mismatch")
+  assert(not opts.buf or resolve_buf(opts.buf) == self.buf, "buffer mismatch")
   ---@type string[]
   local modes = opts.mode and { opts.mode } or vim.tbl_keys(self.modes)
   for _, m in ipairs(modes) do
@@ -206,7 +210,7 @@ M.bufs = {} ---@type table<number,wk.Buffer>
 function M.get(opts)
   M.cleanup()
   opts = opts or {}
-  local buf = opts.buf or vim.api.nvim_get_current_buf()
+  local buf = resolve_buf(opts.buf)
 
   if not vim.api.nvim_buf_is_valid(buf) then
     return
@@ -239,7 +243,7 @@ function M.clear(opts)
   M.cleanup()
   opts = opts or {}
   ---@type number[]
-  local bufs = opts.buf and { opts.buf } or vim.tbl_keys(M.bufs)
+  local bufs = opts.buf and { resolve_buf(opts.buf) } or vim.tbl_keys(M.bufs)
   for _, b in ipairs(bufs) do
     if M.bufs[b] then
       M.bufs[b]:clear(opts)
