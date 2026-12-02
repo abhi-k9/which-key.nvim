@@ -117,6 +117,7 @@ end
 function Mode:update()
   self.tree:clear()
 
+  -- A tree node holds one active keymap. Adding buffer-local maps last mirrors Neovim's lookup order.
   local mappings = vim.api.nvim_get_keymap(self.mode)
   vim.list_extend(mappings, vim.api.nvim_buf_get_keymap(self.buf.buf, self.mode))
   ---@cast mappings wk.Keymap[]
@@ -131,6 +132,7 @@ function Mode:update()
     end
   end
 
+  -- Overlay WhichKey descriptions and groups on the same nodes as their Neovim keymaps.
   for _, m in ipairs(Config.mappings) do
     if self:has(m) then
       self.tree:add(m, true)
@@ -227,7 +229,7 @@ function M.get(opts)
   end
 
   if not M.bufs[buf] then
-    -- Catch wipes performed with autocmds disabled before growing the cache.
+    -- BufWipeout normally evicts stale entries. Sweep on a miss to catch wipes with autocmds disabled.
     M.cleanup()
     M.bufs[buf] = Buf.new(buf)
   end

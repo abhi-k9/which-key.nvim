@@ -37,12 +37,14 @@ Install the plugin with your package manager:
 
 ```lua
 {
-  "folke/which-key.nvim",
+  "abhi-k9/which-key.nvim",
   event = "VeryLazy",
   opts = {
-    -- your configuration comes here
-    -- or leave it empty to use the default settings
-    -- refer to the configuration section below
+    spec = {
+      { "<leader>f", group = "File" },
+      { "<leader>fi", "<cmd>file<cr>", desc = "File info" },
+      { "<leader>fs", "<cmd>write<cr>", desc = "Save file" },
+    },
   },
   keys = {
     {
@@ -55,6 +57,16 @@ Install the plugin with your package manager:
   },
 }
 ```
+
+In Normal mode, press your leader key followed by `f` and pause. The popup
+lists `i` for file info and `s` to save. Press `i` to display the current file
+name and status, or press `<Esc>` to cancel. Neovim's default leader is a
+backslash. To use Space, set `vim.g.mapleader = " "` before loading plugins
+or defining mappings.
+
+With another package manager, install `abhi-k9/which-key.nvim` and pass the
+same options table to `require("which-key").setup(opts)`. For the full guide
+inside Neovim, run `:help which-key.nvim.txt`.
 
 ## ⚙️ Configuration
 
@@ -248,10 +260,17 @@ local defaults = {
 
 ## ⌨️ Mappings
 
-**WhichKey** automatically gets the descriptions of your keymaps from the `desc`
-attribute of the keymap. So for most use-cases, you don't need to do anything else.
+WhichKey reads the `desc` you give to `vim.keymap.set`. For example, this
+binding will appear under the File group from the installation example.
 
-However, the **mapping spec** is still useful to configure group descriptions and mappings that don't really exist as a regular keymap.
+```lua
+vim.keymap.set("n", "<leader>fp", "<cmd>pwd<cr>", { desc = "Print working directory" })
+```
+
+Use a mapping spec to name a prefix (`group`), label an existing binding
+(`desc`), or define a new binding by supplying a command or function as the
+second element. A description alone adds a label for keys that Neovim or another
+plugin already handles.
 
 > [!WARNING]
 > The **mappings spec** changed in `v3`, so make sure to only use the new `add` method if
@@ -278,62 +297,50 @@ A mapping has the following attributes:
 When `desc`, `group`, or `icon` are functions, they are evaluated every time
 the popup is shown.
 
-The `expand` property allows to create dynamic mappings. Only functions as `rhs` are supported for dynamic mappings.
-Two examples are included in `which-key.extras`:
-
-- `require("which-key.extras").expand.buf`: creates numerical key to buffer mappings
-- `require("which-key.extras").expand.win`: creates numerical key to window mappings
-
-Both pickers default to keys 0–9. Pass an ordered list of distinct keys to
-choose the shortcuts and the maximum number of targets. For example,
-`expand.buf({ "a", "s", "d", "f" })` shows up to four buffers. A list longer
-than ten gives access to more targets.
+Use `expand` for groups whose entries depend on the current editor state. It
+returns a list of mappings with functions as their actions. The buffer picker
+offers other listed buffers. The window picker offers other non-floating
+windows, including those in other tabs. Both sort by displayed buffer name and
+assign shortcuts in the order supplied. The default keys `0` through `9` show
+up to ten targets. A longer list of distinct keys gives access to more.
 
 ```lua
 local wk = require("which-key")
+local expand = require("which-key.extras").expand
+
 wk.add({
-  { "<leader>f", group = "file" }, -- group
-  { "<leader>ff", "<cmd>Telescope find_files<cr>", desc = "Find File", mode = "n" },
-  { "<leader>fb", function() print("hello") end, desc = "Foobar" },
-  { "<leader>fn", desc = "New File" },
-  { "<leader>f1", hidden = true }, -- hide this keymap
-  { "<leader>w", proxy = "<c-w>", group = "windows" }, -- proxy to window mappings
-  { "<leader>b", group = "buffers", expand = function()
-      return require("which-key.extras").expand.buf()
-    end
-  },
   {
-    -- Nested mappings are allowed and can be added in any order
-    -- Most attributes can be inherited or overridden on any level
-    -- There's no limit to the depth of nesting
-    mode = { "n", "v" }, -- NORMAL and VISUAL mode
-    { "<leader>q", "<cmd>q<cr>", desc = "Quit" }, -- no need to specify mode since it's inherited
-    { "<leader>w", "<cmd>w<cr>", desc = "Write" },
-  }
+    "<leader>b",
+    group = "Buffers",
+    expand = function()
+      return expand.buf({ "a", "s", "d", "f" }) -- up to four other buffers
+    end,
+  },
+  { "<leader>w", group = "Windows", expand = expand.win },
+  { "<leader>v", group = "Window commands", proxy = "<c-w>" },
+  {
+    mode = { "n", "x" }, -- both children inherit Normal and Visual mode
+    { "<leader>hi", "<cmd>help index<cr>", desc = "Command index" },
+    { "<leader>hk", "<cmd>help key-notation<cr>", desc = "Key notation" },
+  },
 })
 ```
 
 ## 🎯 Triggers
 
-There's two ways that **which-key** can be triggered:
-
-- by a trigger keymap
-- by a `ModeChanged` event for visual and operator pending mode
-
-Both can be configured using `opts.triggers` and `opts.defer`.
-
-By default `opts.triggers` includes `{ "<auto>", mode = "nixsotc" }`, which
-will setup keymap triggers for every mode automatically and will trigger during
-`ModeChanged`.
+By default, `opts.triggers` contains `{ "<auto>", mode = "nxso" }`. WhichKey
+installs prefix keymaps in Normal (`n`), Visual (`x`), Select (`s`), and
+Operator-pending (`o`) modes. In Visual and Operator-pending modes, it can
+also open on the `ModeChanged` event. Use `opts.triggers` to choose the modes
+and prefixes, and `opts.defer` to wait for another key after a mode change.
 
 > [!NOTE]
-> Auto triggers will never be created for existing keymaps.
-> That includes every valid single key Neovim builtin mapping.
-> If you want to trigger on a builtin keymap, you have to add it manually.
+> WhichKey preserves existing keymaps. To open the popup on a built-in prefix
+> that automatic triggers skip, add that prefix explicitly.
 >
 > ```lua
 >  triggers = {
->    { "<auto>", mode = "nixsotc" },
+>    { "<auto>", mode = "nxso" },
 >    { "a", mode = { "n", "v" } },
 >  }
 > ```
@@ -357,10 +364,10 @@ So `yaf`, would show which-key after pressing `ya`, but not after `y`.
 > ```lua
 > ---@param ctx { mode: string, operator: string }
 > defer = function(ctx)
->   if vim.list_contains({ "d", "y" }, ctx.operator) then
+>   if vim.tbl_contains({ "d", "y" }, ctx.operator) then
 >     return true
 >   end
->   return vim.list_contains({ "<C-V>", "V" }, ctx.mode)
+>   return vim.tbl_contains({ "<C-V>", "V" }, ctx.mode)
 > end,
 > ```
 
@@ -391,6 +398,16 @@ or an `wk.Icon` object, which can have the following attributes:
 > by setting `opts.icons.mappings` to `false`.
 
 ## 🚀 Usage
+
+Use `:WhichKey` to browse Normal-mode mappings in the current buffer. To
+open at a prefix, pass the mode and the keys, for example
+`:WhichKey n <leader>f`. From Lua, the equivalent call is
+`require("which-key").show({ mode = "n", keys = "<leader>f" })`.
+
+If a binding is missing, run `:verbose nmap <leader>fi` (substitute your
+binding) in the buffer where you expect it. Neovim shows the active Normal-mode
+mapping and where it was set. Use `:checkhealth which-key` to inspect mapping
+spec errors, duplicates, and overlapping prefixes.
 
 When the **WhichKey** popup is open, you can use the following key bindings (they are also displayed at the bottom of the screen):
 

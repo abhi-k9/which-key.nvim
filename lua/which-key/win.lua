@@ -52,6 +52,7 @@ function M:hide()
     return
   end
 
+  -- A close can be retried after another popup opens. Each retry owns only these captured handles.
   ---@type number?, number?
   local buf, win = self.buf, self.win
   self.buf, self.win = nil, nil

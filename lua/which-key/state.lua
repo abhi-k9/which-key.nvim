@@ -236,6 +236,7 @@ end
 ---@param node? wk.Node
 ---@return false|wk.Node?
 function M.execute(state, key, node)
+  -- Replayed keys must reach Neovim's original mapping without re-entering this trigger.
   Triggers.suspend(state.mode)
 
   if node and node.action then
