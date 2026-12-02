@@ -5,7 +5,7 @@ local M = {}
 M._queue = {}
 M.did_setup = false
 
---- Open which-key
+--- Open the popup at a key prefix in the current mode, or pass a filter to select a mode and prefix.
 ---@param opts? wk.Filter|string
 function M.show(opts)
   opts = opts or {}
@@ -42,7 +42,7 @@ function M.register(mappings, opts)
   M.add(mappings, { version = 1 })
 end
 
---- Add mappings to which-key
+--- Keep early registrations in order until setup installs the live add function and drains this queue.
 ---@param mappings wk.Spec
 ---@param opts? wk.Parse
 function M.add(mappings, opts)

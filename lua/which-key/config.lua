@@ -256,7 +256,7 @@ function M.setup(opts)
 
     local wk = require("which-key")
 
-    -- replace by the real add function
+    -- From here on, add() can parse specs immediately, including registrations made by plugins.
     wk.add = M.add
 
     if type(M.options.triggers) ~= "table" then
@@ -286,7 +286,7 @@ function M.setup(opts)
     end
     wk._queue = {}
 
-    -- finally, add the mapppings from the config
+    -- Apply opts.spec last so user entries can override presets and earlier registrations.
     M.add(M.options.spec)
 
     -- setup colors and start which-key

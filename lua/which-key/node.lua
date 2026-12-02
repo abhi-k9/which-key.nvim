@@ -151,7 +151,7 @@ function M:expand()
     end
   end
 
-  -- expand mappings
+  -- Build dynamic children on demand so pickers see the current buffers and windows.
   local expand = self.mapping and self.mapping.expand
   if expand then
     local Tree = require("which-key.tree")
@@ -171,7 +171,7 @@ function M:expand()
     end
   end
 
-  -- custom mappings
+  -- Explicit children take precedence when a generated entry uses the same key.
   for k, v in pairs(self._children) do
     ret[k] = v
   end
