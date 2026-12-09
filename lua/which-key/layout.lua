@@ -3,10 +3,9 @@ local M = {}
 
 local dw = vim.fn.strdisplaywidth
 
---- When `size` is a number, it is returned as is (fixed dize).
---- Otherwise, it is a percentage of `parent` (relative size).
---- If `size` is negative, it is subtracted from `parent`.
---- If `size` is a table, it is a range of values.
+--- Sizes use screen cells. Fractions between -1 and 1 scale with the parent,
+--- and negative sizes count back from its far edge. With a parent of 80,
+--- 0.25 gives 20, -0.25 gives 60, and -1 gives 79.
 ---@alias wk.Dim number|{min:number, max:number}
 
 ---@param size number
@@ -91,6 +90,8 @@ function Table:layout(opts)
 
   local free = opts.width
 
+  -- Reserve the natural width of fields such as the key and separator first.
+  -- Fields with a width limit, such as the description, share what remains.
   for c, col in ipairs(self.cols) do
     if not col.width then
       free = free - widths[c]

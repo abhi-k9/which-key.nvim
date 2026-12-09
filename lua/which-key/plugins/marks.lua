@@ -35,6 +35,8 @@ function M.expand()
   local items = {} ---@type wk.Plugin.item[]
 
   local marks = {} ---@type vim.fn.getmarklist.ret.item[]
+  -- Neovim exposes buffer-local and global marks in two separate lists.
+  -- Keep the file name for marks whose buffer text is unavailable.
   vim.list_extend(marks, vim.fn.getmarklist(buf))
   vim.list_extend(marks, vim.fn.getmarklist())
 

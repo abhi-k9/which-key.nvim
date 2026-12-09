@@ -68,6 +68,9 @@ With another package manager, install `abhi-k9/which-key.nvim` and pass the
 same options table to `require("which-key").setup(opts)`. For the full guide
 inside Neovim, run `:help which-key.nvim.txt`.
 
+To run this fork from a checkout, trace a keypress through the source, or
+run the tests, see the [contributor guide](CONTRIBUTING.md).
+
 ## ⚙️ Configuration
 
 > [!important]

@@ -8,7 +8,8 @@ M.plugins = {}
 
 function M.setup()
   for name, opts in pairs(Config.plugins) do
-    -- only setup plugin if we didnt load it before
+    -- Keep the module by name so a tree node can request fresh items from
+    -- its expand() method each time the user opens that prefix.
     if not M.plugins[name] then
       if type(opts) == "boolean" then
         opts = { enabled = opts }
@@ -38,6 +39,7 @@ function M.cols(name)
   local plugin = M.plugins[name]
   assert(plugin, "plugin not found")
   local ret = {} ---@type wk.Col[]
+  -- Plugin-specific fields (such as a mark's line number) precede the shared value preview.
   vim.list_extend(ret, plugin.cols or {})
   ret[#ret + 1] = { key = "value", hl = "WhichKeyValue", width = 0.5 }
   return ret

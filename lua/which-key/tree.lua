@@ -20,6 +20,8 @@ function M:clear()
   self.root = Node.new()
 end
 
+--- Index each keystroke in the lhs as one edge. A single node can carry both
+--- the binding returned by Neovim and the display metadata supplied by a spec.
 ---@param keymap wk.Mapping|wk.Keymap
 ---@param virtual? boolean
 function M:add(keymap, virtual)
@@ -70,6 +72,8 @@ function M:keep(node)
 end
 
 function M:fix()
+  -- Wait until all sources have been overlaid before pruning empty groups or
+  -- entries that require a real binding. Deleting a leaf can empty its parent.
   self:walk(function(node)
     if not self:keep(node) then
       self:del(node)
@@ -86,6 +90,8 @@ function M:find(keys, opts)
   return self.root:find(keys, opts)
 end
 
+--- Visit prefixes before their descendants. Returning false skips that subtree.
+--- Dynamic children are materialized only when the caller requests expansion.
 ---@param fn fun(node: wk.Node):boolean?
 ---@param opts? {expand?: boolean}
 function M:walk(fn, opts)

@@ -35,6 +35,8 @@ describe("buffer lifecycle", function()
     vim.keymap.set("n", ";y", function() end, { buffer = other })
     Buf.get({ buf = other, mode = "n" })
     Buf.clear({ buf = buf })
+    -- Both modes share the attach timer. Wait for the surviving trigger as
+    -- evidence that the cleared mode had its chance to reinstall one too.
     assert(vim.wait(500, function()
       return vim.api.nvim_buf_call(other, function()
         return vim.fn.maparg(";", "n", false, true).desc == "which-key-trigger"

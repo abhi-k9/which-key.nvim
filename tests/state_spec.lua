@@ -11,6 +11,7 @@ describe("focus loss", function()
     State.state = {}
     vim.api.nvim_exec_autocmds("FocusLost", {})
     State.stop()
+    -- Let the five-second focus timer fire after its original session has ended.
     vim.wait(5100, function()
       return #input > 0
     end)

@@ -2,16 +2,8 @@ local Config = require("which-key.config")
 
 local M = {}
 
---- * `WhichKeyColorAzure`  - azure.
---- * `WhichKeyColorBlue`   - blue.
---- * `WhichKeyColorCyan`   - cyan.
---- * `WhichKeyColorGreen`  - green.
---- * `WhichKeyColorGrey`   - grey.
---- * `WhichKeyColorOrange` - orange.
---- * `WhichKeyColorPurple` - purple.
---- * `WhichKeyColorRed`    - red.
---- * `WhichKeyColorYellow` - yellow.
-
+-- Within each pass the first rule yielding a glyph wins. Keep specific
+-- description patterns ahead of broader matches below.
 ---@type wk.IconRule[]
 M.rules = {
   { plugin = "fzf-lua", cat = "filetype", name = "fzf" },
@@ -202,6 +194,8 @@ function M.get(opts)
   if Config.icons.rules == false then
     return
   end
+  -- User rules get the first pass. The built-in pass also tries a filetype
+  -- icon before falling back to a match on the mapping's description.
   local icon, hl = M._get(Config.icons.rules, opts)
   if icon then
     return icon, hl

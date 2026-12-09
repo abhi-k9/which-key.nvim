@@ -4,6 +4,8 @@ local M = {}
 
 ---@param spec wk.Spec
 function M.migrate(spec)
+  -- The legacy parser consumes fields as it walks the spec. Keep the user's
+  -- original intact for the health report that prints it beside the suggestion.
   spec = vim.deepcopy(spec)
   local mappings = Mappings.parse(spec, { version = 1, notify = false })
   ---@type table<string, {m:wk.Mapping, mode:string[]}>
@@ -24,6 +26,8 @@ function M.migrate(spec)
       m.group = m.desc
       m.desc = nil
     end
+    -- Parsing emitted one entry per mode. Combine otherwise identical entries
+    -- so the suggested spec can express them with one mode list.
     local id = vim.inspect(m)
     mapping_modes[id] = mapping_modes[id] or { m = m, mode = {} }
     table.insert(mapping_modes[id].mode, mode)

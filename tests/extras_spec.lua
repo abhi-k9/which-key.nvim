@@ -32,6 +32,7 @@ describe("dynamic pickers", function()
         assert.equal(target, vim.api.nvim_get_current_buf())
         vim.api.nvim_set_current_buf(original)
         vim.api.nvim_buf_delete(target, { force = true })
+        -- Invoke the closure from the original popup after its target disappears.
         map[2]()
         assert.equal(original, vim.api.nvim_get_current_buf())
         found = true

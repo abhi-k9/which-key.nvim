@@ -141,7 +141,8 @@ function M._parse(spec, ret, opts)
     return ta < tb
   end)
 
-  -- process fields
+  -- A spec mixes options, positional arguments and nested specs. Collect the
+  -- children first so the remaining array describes only this entry.
   for _, k in ipairs(keys) do
     local v = spec[k]
     local field = M.fields[k] ---@type wk.Field?
@@ -177,7 +178,8 @@ function M._parse(spec, ret, opts)
 
   local count = #spec
 
-  -- process mapping
+  -- Current positional form is { lhs, rhs }. Legacy entries get their lhs
+  -- from the enclosing prefix and use { rhs, description } for a binding.
   if opts.version == M.VERSION then
     if count == 1 then
       if M.expect(spec, 1, "string") then
@@ -215,10 +217,9 @@ function M._parse(spec, ret, opts)
     end
   end
 
-  -- add mapping
   M.add(mapping, ret, opts)
 
-  -- process children
+  -- A parent can supply defaults even when it has no lhs of its own.
   for _, child in ipairs(children) do
     for k, v in pairs(mapping) do
       if M.fields[k] and M.fields[k].inherit and child[k] == nil then
@@ -270,6 +271,8 @@ function M.add(mapping, ret, opts)
   end
   mapping.prefix = nil
 
+  -- Remember whether a description was supplied before moving callbacks into
+  -- getters. Reading a getter later lets a popup reflect current editor state.
   local has_desc = mapping.desc ~= nil
   Util.getters(mapping, { "desc", "icon" })
 
@@ -310,6 +313,8 @@ function M.parse(spec, opts)
   M.notify = opts.notify ~= false
   local ret = M._parse(spec, nil, opts)
   M.notify = true
+  -- Registration opts into installing keymaps. Trigger specs and dynamic
+  -- pickers use this same parser just to obtain the normalized entries.
   for _, m in ipairs(ret) do
     if m.rhs and opts.create then
       M.create(m)

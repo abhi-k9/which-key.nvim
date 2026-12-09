@@ -107,6 +107,8 @@ function M:statusline(opts)
 end
 
 function M:render(buf)
+  -- Flatten the segments into buffer lines, then apply their highlights using
+  -- byte offsets. Layout and alignment use screen cells, which can differ for Unicode.
   local lines = {}
 
   for _, line in ipairs(self._lines) do

@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 
+# With no arguments mini.test collects tests/*_spec.lua. Pass a path to run one spec.
 nvim -l tests/minit.lua --minitest "$@"

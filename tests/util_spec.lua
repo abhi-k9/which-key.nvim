@@ -112,6 +112,8 @@ describe("modes", function()
     it(("should return %q for %q"):format(output, input), function()
       local mode = "n"
       assert.same(mode, Util.mapmode())
+      -- Capture the mode during the transition. Feeding the full sequence can
+      -- return the editor to Normal mode before the assertion runs.
       vim.api.nvim_create_autocmd("ModeChanged", {
         once = true,
         callback = function()

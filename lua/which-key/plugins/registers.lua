@@ -40,6 +40,8 @@ M.replace = {
 function M.expand()
   local items = {} ---@type wk.Plugin.item[]
 
+  -- Reading + or * can contact the terminal clipboard. For OSC 52, show a
+  -- placeholder so opening the register menu doesn't issue a clipboard query.
   local is_osc52 = vim.g.clipboard and vim.g.clipboard.name == "OSC 52"
   local has_clipboard = vim.g.loaded_clipboard_provider == 2
 

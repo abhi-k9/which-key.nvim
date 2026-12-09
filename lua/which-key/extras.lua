@@ -18,6 +18,8 @@ end
 
 local digits = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
 
+--- Assign shortcuts in display-name order. The number of supplied keys also
+--- sets the maximum number of targets the picker can offer.
 ---@param spec wk.Spec[]
 ---@param keys? string[]
 function M.add_keys(spec, keys)
@@ -34,6 +36,8 @@ end
 
 ---@param keys? string[]
 function M.expand.buf(keys)
+  -- Capture the target at expansion time and check it again at selection
+  -- time. A buffer can be wiped while its entry is still on screen.
   local ret = {} ---@type wk.Spec[]
 
   for _, buf in ipairs(M.bufs()) do

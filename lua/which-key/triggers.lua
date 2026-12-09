@@ -62,6 +62,7 @@ function M.del(trigger)
   if not vim.api.nvim_buf_is_valid(trigger.buf) then
     return
   end
+  -- A user or plugin may have replaced our trigger since it was installed.
   if M.is_mapped(trigger) then
     return
   end
@@ -78,6 +79,8 @@ function M.has(trigger)
   return M._triggers[M.id(trigger)] ~= nil
 end
 
+--- Reconcile the installed buffer-local keymaps with one mode's desired
+--- prefixes. Passing an empty list removes the triggers owned by that mode.
 ---@param mode wk.Mode
 ---@param triggers? wk.Trigger[]
 function M.update(mode, triggers)
@@ -138,6 +141,8 @@ end
 
 ---@param mode? wk.Mode
 function M.schedule(mode)
+  -- A single timer drains all pending modes. Macro recording or playback
+  -- postpones the whole batch so triggers cannot intercept macro input.
   if mode then
     M.suspended[mode] = true
   end

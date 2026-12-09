@@ -67,7 +67,8 @@ function Mode:attach()
   end)
 
   if Config.triggers.modes[self.mode] then
-    -- Auto triggers
+    -- Returning false prunes the walk. Once a prefix can open WhichKey,
+    -- the active session can read the remaining keys itself.
     self.tree:walk(function(node)
       if node.keymap and node.keymap.nowait then
         return false
@@ -154,6 +155,7 @@ Buf.__index = Buf
 
 ---@param buf? number
 local function resolve_buf(buf)
+  -- Neovim's 0 follows the current buffer. Cache entries need its concrete handle.
   return (not buf or buf == 0) and vim.api.nvim_get_current_buf() or buf
 end
 

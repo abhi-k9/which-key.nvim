@@ -76,6 +76,7 @@ end
 ---@param fields? (string|wk.Sorter)[]
 function M.sort(nodes, fields)
   fields = vim.deepcopy(fields or Config.sort)
+  -- Break ties in the user's sort order consistently, including keys like 2 and 10.
   vim.list_extend(fields, { "natural", "case" })
   table.sort(nodes, function(a, b)
     for _, f in ipairs(fields) do
@@ -109,6 +110,8 @@ function M.update(opts)
   if M.valid() then
     M.show()
   elseif opts.schedule ~= false then
+    -- Delay the first draw only. The timer reads the live session in show()
+    -- because the user may have typed another key or closed the popup.
     local delay = opts.delay
       or State.delay({
         mode = state.mode.mode,
@@ -227,6 +230,8 @@ function M.trail(node, opts)
     end
     local m = State.state.mode.mode
     if not did_op and not node and (m == "x" or m == "o") then
+      -- The initiating operator lives in the Normal-mode tree. Include its
+      -- label when the breadcrumb reaches the root of the current mode.
       did_op = true
       local mode = Buf.get({ buf = State.state.mode.buf.buf, mode = "n" })
       if mode then
@@ -338,6 +343,8 @@ function M.show()
     height = Layout.dim(vim.o.lines, vim.o.lines, opts.height),
   }
   local _, _, max_row_width = t:cells()
+  -- Fit as many columns of mappings as the widest measured row allows, then
+  -- divide the space evenly. Items read down each column before moving right.
   local box_width = Layout.dim(max_row_width, container.width, Config.layout.width)
   local box_count = math.max(math.floor(container.width / (box_width + Config.layout.spacing)), 1)
   box_width = math.floor(container.width / box_count)
@@ -428,6 +435,7 @@ function M.show()
   M.view:show(opts)
 
   if Config.show_help or show_keys then
+    -- Anchor the footer in its own float so it stays put while the list scrolls.
     text:nl()
     local footer = Text.new()
     if show_keys then
@@ -489,12 +497,6 @@ function M.check_overlap(opts)
   local row, col = vim.fn.screenrow(), vim.fn.screencol()
   local overlaps = (row >= opts.row and row <= opts.row + opts.height)
     and (col >= opts.col and col <= opts.col + opts.width)
-  -- dd(overlaps and "overlaps" or "no overlap", {
-  --   editor = { lines = vim.o.lines, columns = vim.o.columns },
-  --   cursor = { col = col, row = row },
-  --   win = { row = opts.row, col = opts.col, height = opts.height, width = opts.width },
-  --   overlaps = overlaps,
-  -- })
   if overlaps then
     opts.row = row + 1
     opts.height = math.max(vim.o.lines - opts.row, 4)

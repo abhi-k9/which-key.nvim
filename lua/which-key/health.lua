@@ -79,6 +79,8 @@ function M.check()
 
   Buf.cleanup()
 
+  -- Global keymaps appear in multiple buffer trees. Report each overlapping
+  -- mode/prefix once so the same warning doesn't fill the health report.
   ---@type table<string, boolean>
   local reported = {}
 

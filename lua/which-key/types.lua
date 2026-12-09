@@ -2,6 +2,9 @@
 
 --# selene: allow(unused_variable)
 
+-- Shared LuaLS types. Follow wk.Spec (user input) through wk.Mapping (one
+-- parsed mode) to wk.Node (a prefix in a buffer) and wk.Item (a popup row).
+
 ---@class wk.Filter
 ---@field mode? string
 ---@field buf? number

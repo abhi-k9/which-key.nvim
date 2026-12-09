@@ -32,7 +32,8 @@ function M.is_nop(rhs)
   return type(rhs) == "string" and (rhs == "" or rhs:lower() == "<nop>")
 end
 
---- Normalizes (and fixes) the lhs of a keymap
+--- Convert a mapping's lhs to the printable form returned by keytrans().
+--- This lets tree paths and keys read from getcharstr() use the same spelling.
 ---@param lhs string
 function M.norm(lhs)
   if M.cache.norm[lhs] then
@@ -83,6 +84,8 @@ function M.keys(lhs, opts)
   return ret
 end
 
+--- Collapse Neovim's detailed mode strings to the mode used for keymap lookup
+--- (for example, "no" is an operator waiting for a motion).
 ---@param mode? string
 function M.mapmode(mode)
   mode = mode or vim.api.nvim_get_mode().mode
