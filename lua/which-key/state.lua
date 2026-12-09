@@ -69,6 +69,7 @@ function M.setup()
       if ev.event == "FocusGained" then
         hide:stop()
       elseif M.state then
+        -- A new session can open during the grace period. Escape belongs only to this one.
         local state = M.state
         hide:start(5000, 0, function()
           if M.state == state then
@@ -112,7 +113,6 @@ function M.setup()
         -- dont start when recording or when chars are pending
         cooldown(true) -- cooldown till next tick
         M.stop()
-        -- make sure the buffer mode exists
       elseif mode and Util.xo() then
         if Config.triggers.modes[mode.mode] and not M.state then
           M.start({ defer = defer() })
@@ -245,6 +245,8 @@ function M.execute(state, key, node)
 
   local keystr = node and node.keys or (state.node.keys .. (key or ""))
   if not state.mode:xo() then
+    -- Replay the count and register with the command. In Visual or
+    -- Operator-pending mode Neovim already holds that context.
     if vim.v.count > 0 and state.mode.mode ~= "i" and state.mode.mode ~= "c" then
       keystr = vim.v.count .. keystr
     end
@@ -346,6 +348,7 @@ function M.start(opts)
   }
 
   local state = M.state
+  -- A trigger can land directly on an action. Only groups need the input loop.
   if not M.check(state) then
     if M.state == state then
       M.stop()
@@ -357,6 +360,8 @@ function M.start(opts)
 
   local exit = false
 
+  -- Reading a key can run scheduled callbacks. A stop during step() clears
+  -- M.state, so check again before advancing to the next prefix.
   while M.state do
     mode = Buf.get(opts)
     if not mode or mode.mode ~= mapmode then
@@ -398,6 +403,8 @@ function M.update()
   if not mode or mode.mode ~= M.state.mode.mode then
     return
   end
+  -- A buffer refresh replaces the tree and its nodes. Recover the active
+  -- prefix by path before asking the view to redraw.
   local node = mode.tree:find(M.state.node.path)
   if not node then
     return

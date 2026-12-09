@@ -91,6 +91,8 @@ function M:show(opts)
   end
 
   local ei = vim.go.eventignore
+  -- Opening and configuring the scratch buffer can fire user autocmds.
+  -- Restore the editor-wide setting even if Neovim rejects a window option.
   vim.go.eventignore = "all"
 
   local ok, err = pcall(function()

@@ -33,6 +33,8 @@ function M.setup()
 end
 
 function M.fix_colors()
+  -- Adopt the mini.icons palette where the WhichKey highlight still has
+  -- its default link. A colorscheme can supply its own highlight instead.
   for k in pairs(M.colors) do
     if k:find("^Icon") then
       local color = k:gsub("^Icon", "")

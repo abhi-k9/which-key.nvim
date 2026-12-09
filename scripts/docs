@@ -1,3 +1,4 @@
 #!/bin/env bash
 
+# Reuse the test checkout of lazy.nvim for its README generation helpers.
 nvim -u tests/minit.lua -l lua/which-key/docs.lua

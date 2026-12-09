@@ -1,6 +1,8 @@
 local layout = require("which-key.layout")
 
 describe("dim", function()
+  -- Each case gives the requested size, the parent and optional constraints,
+  -- and the expected result in screen cells.
   local tests = {
     { 100, { 200 }, 100 },
     { 0.2, { 100 }, 20 },

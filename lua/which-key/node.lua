@@ -51,6 +51,8 @@ function M:is_local()
 end
 
 function M:__index(k)
+  -- A field read such as node.desc checks the WhichKey spec before falling
+  -- back to Neovim's keymap. Use rawget here to avoid re-entering this lookup.
   if k == "mapping" or k == "keymap" then
     return
   end
@@ -138,7 +140,8 @@ function M:expand()
     end
   end
 
-  -- proxy mappings
+  -- Borrow the target's nodes with their original key paths so selection
+  -- can replay the binding at the target prefix.
   local proxy = self.mapping.proxy
   if proxy then
     local keys = Util.keys(proxy)

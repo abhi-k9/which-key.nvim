@@ -264,6 +264,7 @@ function M.setup(opts)
       M.options.triggers = defaults.triggers
     end
 
+    -- <auto> selects whole modes. Keep literal prefixes for Mode:attach() to look up in each tree.
     M.triggers = {
       mappings = require("which-key.mappings").parse(M.options.triggers),
       modes = {},
@@ -297,6 +298,8 @@ function M.setup(opts)
   end
   local _load = vim.schedule_wrap(load)
 
+  -- Let startup mappings settle before building trees. The :WhichKey command below
+  -- can call the same loader synchronously if it runs before this callback.
   if vim.v.vim_did_enter == 1 then
     _load()
   else
@@ -329,6 +332,7 @@ function M.add(mappings, opts)
     km.idx = #M.mappings
   end
   if M.loaded then
+    -- Existing trees include the previous spec. Rebuild each buffer/mode on its next lookup.
     require("which-key.buf").clear()
   end
 end

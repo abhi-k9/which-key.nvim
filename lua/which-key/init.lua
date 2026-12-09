@@ -13,6 +13,8 @@ function M.show(opts)
   if opts.delay == nil then
     opts.delay = 0
   end
+  -- A manual show already has its prefix. Count the mapping timeout as elapsed
+  -- so a prefix shared by a binding and a group can open for browsing.
   opts.waited = vim.o.timeoutlen
   ---@diagnostic disable-next-line: param-type-mismatch
   if not require("which-key.state").start(opts) then

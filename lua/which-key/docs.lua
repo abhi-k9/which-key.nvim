@@ -3,6 +3,8 @@ local Docs = require("lazy.docs")
 local M = {}
 
 function M.update()
+  -- The marked config and colors sections in README.md come from the Lua
+  -- sources. Keep prose outside those markers when editing the README.
   local config = Docs.extract("lua/which-key/config.lua", "\n(--@class wk%.Opts.-\n})")
   config = config:gsub("%s*debug = false.\n", "\n")
   Docs.save({

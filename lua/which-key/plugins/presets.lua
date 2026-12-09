@@ -2,6 +2,8 @@ local M = {}
 
 M.name = "presets"
 
+-- These specs label built-in commands. Children inherit the preset flag and
+-- modes from each section, so Neovim still executes the original key sequence.
 M.operators = {
   preset = true,
   mode = { "n", "x" },

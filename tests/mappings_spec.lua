@@ -87,7 +87,8 @@ describe("specs v1", function()
     },
   }
 
-  -- Function to run the tests
+  -- Legacy specs can produce migration warnings and still parse successfully.
+  -- Check the normalized entries and fail on parser errors.
   for t, test in ipairs(tests) do
     it(tostring(t), function()
       local result = Mappings.parse(test.spec, { version = 1 })

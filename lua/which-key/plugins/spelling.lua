@@ -36,6 +36,8 @@ function M.expand()
   local suggestions = vim.fn.spellsuggest(word, M.opts.suggestions or 20, bad[2] == "caps" and 1 or 0)
 
   local items = {} ---@type wk.Plugin.item[]
+  -- A display key selects a suggestion by rank. Neovim's counted z=
+  -- performs the replacement, including for ranks assigned to letters.
   local keys = "1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
   for i, label in ipairs(suggestions) do

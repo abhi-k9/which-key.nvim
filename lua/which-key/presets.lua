@@ -1,3 +1,5 @@
+-- Popup layouts selected by opts.preset. Config merges the chosen layout
+-- between the defaults and the user's options.
 ---@type table<string, wk.Opts>
 return {
   helix = {
