@@ -3,7 +3,7 @@ local Config = require("which-key.config")
 local Triggers = require("which-key.triggers")
 local Util = require("which-key.util")
 
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 
 local M = {}
 
@@ -255,7 +255,7 @@ function M.execute(state, key, node)
     end
   end
   Util.debug("feedkeys", tostring(state.mode), keystr)
-  local feed = vim.api.nvim_replace_termcodes(keystr, true, true, true)
+  local feed = vim.keycode(keystr)
   vim.api.nvim_feedkeys(feed, "mit", false)
 end
 
@@ -270,11 +270,7 @@ function M.step(state)
     50,
     0,
     vim.schedule_wrap(function()
-      if vim.api.nvim__redraw then
-        vim.api.nvim__redraw({ cursor = true, valid = true, flush = true })
-      else
-        vim.cmd.redraw()
-      end
+      vim.api.nvim__redraw({ cursor = true, valid = true, flush = true })
     end)
   )
   vim.schedule(function() end)

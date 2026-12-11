@@ -10,7 +10,7 @@ local M = {}
 M._triggers = {} ---@type table<string, wk.Trigger>
 M.suspended = {} ---@type table<wk.Mode, boolean>
 
-M.timer = (vim.uv or vim.loop).new_timer()
+M.timer = vim.uv.new_timer()
 
 --- Checks if a mapping already exists that is not a which-key trigger.
 ---@param trigger wk.Trigger

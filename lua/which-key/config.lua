@@ -215,10 +215,28 @@ function M.validate()
   end
 end
 
+local min_version = "0.12.0"
+
+--- Health checks write to their report. Interactive entry points notify once.
+---@param report? fun(message: string)
+---@return boolean
+function M.check_version(report)
+  if vim.fn.has("nvim-" .. min_version) == 1 then
+    return true
+  end
+  local message = "which-key.nvim requires Neovim >= " .. min_version
+  if report then
+    report(message)
+  else
+    vim.notify_once(message, vim.log.levels.ERROR)
+  end
+  return false
+end
+
 ---@param opts? wk.Opts
 function M.setup(opts)
-  if vim.fn.has("nvim-0.9.4") == 0 then
-    return vim.notify("which-key.nvim requires Neovim >= 0.9.4", vim.log.levels.ERROR)
+  if not M.check_version() then
+    return
   end
   M.options = vim.tbl_deep_extend("force", {}, defaults, opts or {})
 
