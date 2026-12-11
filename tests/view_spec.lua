@@ -21,7 +21,7 @@ describe("literal key labels", function()
         local key = keys[i]
         vim.keymap.set("n", lhs, function()
           selected = key
-        end, { buffer = buf })
+        end, { buf = buf })
       end
 
       local tree = Buf.get({ mode = "n", update = true }).tree

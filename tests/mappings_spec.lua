@@ -7,6 +7,10 @@ end)
 describe("specs v1", function()
   local tests = {
     {
+      spec = { buf = "Buffer command" },
+      mappings = { { lhs = "buf", desc = "Buffer command", mode = "n" } },
+    },
+    {
       spec = {
         ["<leader>"] = {
           name = "leader",
@@ -99,4 +103,33 @@ describe("specs v1", function()
       assert.same({}, errors)
     end)
   end
+end)
+
+describe("buffer-local specs", function()
+  it("inherits the target buffer and honors overrides in either spelling", function()
+    local current = vim.api.nvim_get_current_buf()
+    local other = vim.api.nvim_create_buf(false, true)
+    local function desc(buf, key)
+      return vim.api.nvim_buf_call(buf, function()
+        return vim.fn.maparg(key, "n", false, true).desc
+      end)
+    end
+
+    Mappings.parse({
+      buf = other,
+      { "<F6>", "<Nop>", desc = "inherited" },
+      { "<F7>", "<Nop>", buffer = true, desc = "current" },
+      { buffer = other, { "<F8>", "<Nop>", buf = 0, desc = "override" } },
+    }, { create = true })
+    local inherited = desc(other, "<F6>")
+    local in_current = { desc(current, "<F7>"), desc(current, "<F8>") }
+    local leaked = desc(other, "<F7>") or desc(other, "<F8>") or desc(current, "<F6>")
+    vim.api.nvim_buf_delete(other, { force = true })
+    vim.keymap.del("n", "<F7>", { buf = current })
+    vim.keymap.del("n", "<F8>", { buf = current })
+
+    assert.is_nil(leaked)
+    assert.same("inherited", inherited)
+    assert.same({ "current", "override" }, in_current)
+  end)
 end)

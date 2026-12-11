@@ -295,6 +295,8 @@ A mapping has the following attributes:
 - **icon**: (`string|wk.Icon|fun():(wk.Icon|string)`) icon spec **_(optional)_**
 - **proxy**: (`string`) proxy to another mapping **_(optional)_**
 - **expand**: (`fun():wk.Spec`) nested mappings **_(optional)_**
+- `buf` limits the mapping to a buffer. Use `0` for the current buffer or pass
+  a buffer number. Existing specs can also use `buffer`.
 - any other option valid for `vim.keymap.set`. These are only used for creating mappings.
 
 When `desc`, `group`, or `icon` are functions, they are evaluated every time

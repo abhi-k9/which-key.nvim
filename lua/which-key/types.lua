@@ -71,6 +71,7 @@
 ---@field group? string|fun():string
 ---@field desc? string|fun():string
 ---@field icon? wk.Icon|string|fun():(wk.Icon|string)
+---@field buf? number
 ---@field buffer? number|boolean
 ---@field mode? string|string[]
 ---@field cond? boolean|fun():boolean?

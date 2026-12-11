@@ -29,10 +29,10 @@ describe("buffer lifecycle", function()
 
   it("does not reinstall pending triggers after their buffer mode is cleared", function()
     local buf = vim.api.nvim_create_buf(false, true)
-    vim.keymap.set("n", ";x", function() end, { buffer = buf })
+    vim.keymap.set("n", ";x", function() end, { buf = buf })
     Buf.get({ buf = buf, mode = "n" })
     local other = vim.api.nvim_create_buf(false, true)
-    vim.keymap.set("n", ";y", function() end, { buffer = other })
+    vim.keymap.set("n", ";y", function() end, { buf = other })
     Buf.get({ buf = other, mode = "n" })
     Buf.clear({ buf = buf })
     -- Both modes share the attach timer. Wait for the surviving trigger as
