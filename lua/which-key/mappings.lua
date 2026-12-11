@@ -124,6 +124,11 @@ function M._parse(spec, ret, opts)
   ret = ret or {}
 
   spec = type(spec) == "string" and { desc = spec } or spec
+  -- Tree nodes use the same buffer field as nvim_get_keymap() results.
+  if opts.version == M.VERSION and spec.buf ~= nil then
+    spec.buffer = spec.buf
+    spec.buf = nil
+  end
 
   ---@type wk.Mapping
   local mapping = {}
@@ -253,11 +258,8 @@ function M.add(mapping, ret, opts)
   if mapping.plugin then
     mapping.group = true
   end
-  if mapping.group and mapping.desc then
-    mapping.desc = mapping.desc
-    if type(mapping.desc) == "string" then
-      mapping.desc = mapping.desc:gsub("^%+", "")
-    end
+  if mapping.group and type(mapping.desc) == "string" then
+    mapping.desc = mapping.desc:gsub("^%+", "")
   end
   if mapping.buffer == 0 or mapping.buffer == true then
     mapping.buffer = vim.api.nvim_get_current_buf()
@@ -295,9 +297,8 @@ function M.create(mapping)
   assert(mapping.lhs, "Missing lhs")
   assert(mapping.mode, "Missing mode")
   assert(mapping.rhs, "Missing rhs")
-  local valid =
-    { "remap", "noremap", "buffer", "silent", "nowait", "expr", "unique", "script", "desc", "replace_keycodes" }
-  local opts = {} ---@type vim.keymap.set.Opts
+  local valid = { "remap", "silent", "nowait", "expr", "unique", "script", "desc", "replace_keycodes" }
+  local opts = { buf = mapping.buffer or nil } ---@type vim.keymap.set.Opts
   for _, k in ipairs(valid) do
     if mapping[k] ~= nil then
       opts[k] = mapping[k]

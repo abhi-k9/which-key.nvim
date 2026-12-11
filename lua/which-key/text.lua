@@ -6,30 +6,18 @@ local Util = require("which-key.util")
 ---@field line? number line number in a multiline segment
 ---@field width? number
 
----@class wk.Text.opts
----@field multiline? boolean
----@field indent? boolean
-
 ---@class wk.Text
 ---@field _lines wk.Segment[][]
 ---@field _col number
----@field _indents string[]
----@field _opts wk.Text.opts
 local M = {}
 M.__index = M
 
 M.ns = vim.api.nvim_create_namespace("wk.text")
 
----@param opts? wk.Text.opts
-function M.new(opts)
+function M.new()
   local self = setmetatable({}, M)
   self._lines = {}
   self._col = 0
-  self._opts = opts or {}
-  self._indents = {}
-  for i = 0, 100, 1 do
-    self._indents[i] = (" "):rep(i)
-  end
   return self
 end
 
@@ -88,24 +76,6 @@ function M:nl()
   return self
 end
 
----@param opts? {sep?:string}
-function M:statusline(opts)
-  local sep = opts and opts.sep or " "
-  local lines = {} ---@type string[]
-  for _, line in ipairs(self._lines) do
-    local parts = {}
-    for _, segment in ipairs(line) do
-      local str = segment.str:gsub("%%", "%%%%")
-      if segment.hl then
-        str = ("%%#%s#%s%%*"):format(segment.hl, str)
-      end
-      parts[#parts + 1] = str
-    end
-    table.insert(lines, table.concat(parts, ""))
-  end
-  return table.concat(lines, sep)
-end
-
 function M:render(buf)
   -- Flatten the segments into buffer lines, then apply their highlights using
   -- byte offsets. Layout and alignment use screen cells, which can differ for Unicode.
@@ -145,10 +115,6 @@ function M:trim()
   while #self._lines > 0 and #self._lines[#self._lines] == 0 do
     table.remove(self._lines)
   end
-end
-
-function M:row()
-  return #self._lines == 0 and 1 or #self._lines
 end
 
 ---@param opts? {display:boolean}

@@ -11,12 +11,8 @@ function M.t(str)
   return M.cache.termcodes[str]
 end
 
-M.CR = M.t("<cr>")
 M.ESC = M.t("<esc>")
-M.BS = M.t("<bs>")
 M.EXIT = M.t("<C-\\><C-n>")
-M.LUA_CALLBACK = "\x80\253g"
-M.CMD = "\x80\253h"
 
 function M.exit()
   vim.api.nvim_feedkeys(M.EXIT, "n", false)
@@ -137,24 +133,6 @@ end
 ---@param opts? NotifyOpts
 function M.error(msg, opts)
   M.notify(msg, vim.tbl_extend("keep", { level = vim.log.levels.ERROR }, opts or {}))
-end
-
----@generic F: fun()
----@param ms number
----@param fn F
----@return F
-function M.debounce(ms, fn)
-  local timer = vim.uv.new_timer()
-  return function(...)
-    local args = { ... }
-    timer:start(
-      ms,
-      0,
-      vim.schedule_wrap(function()
-        fn(args)
-      end)
-    )
-  end
 end
 
 ---@param opts? {msg?: string}

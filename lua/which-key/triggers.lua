@@ -45,15 +45,11 @@ function M.add(trigger)
       keys = trigger.keys,
     })
   end, {
-    buffer = trigger.buf,
+    buf = trigger.buf,
     nowait = true,
     desc = "which-key-trigger" .. (trigger.plugin and " " .. trigger.plugin or ""),
   })
   M._triggers[M.id(trigger)] = trigger
-end
-
-function M.is_active()
-  return vim.tbl_isempty(M._triggers)
 end
 
 ---@param trigger wk.Trigger
@@ -66,7 +62,7 @@ function M.del(trigger)
   if M.is_mapped(trigger) then
     return
   end
-  pcall(vim.keymap.del, trigger.mode, trigger.keys, { buffer = trigger.buf })
+  pcall(vim.keymap.del, trigger.mode, trigger.keys, { buf = trigger.buf })
 end
 
 ---@param trigger wk.Trigger

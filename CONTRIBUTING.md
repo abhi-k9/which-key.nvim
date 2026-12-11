@@ -71,8 +71,8 @@ real Neovim instance. For changes to queued callbacks or window cleanup, see
 `tests/buf_spec.lua`, `tests/state_spec.lua`, and `tests/win_spec.lua`. Run
 `stylua --check lua` for the Lua formatting check used in CI.
 
-CI runs the suite on stable Neovim and on 0.13.0. To reproduce the pinned
-job locally, put Neovim 0.13.0 first on your PATH and run `./scripts/test`.
+CI runs the suite on stable Neovim, 0.12.0, and 0.13.0. To reproduce a
+pinned job locally, put that version first on your PATH and run `./scripts/test`.
 
 ## Inspect a missing binding
 
