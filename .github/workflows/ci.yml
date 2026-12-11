@@ -12,3 +12,19 @@ jobs:
     with:
       plugin: which-key.nvim
       repo: folke/which-key.nvim
+
+  neovim-0-13:
+    name: Neovim 0.13.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: folke/github/neovim@main
+        with:
+          version: v0.13.0
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y libreadline-dev
+      - name: Run tests
+        run: ./scripts/test
