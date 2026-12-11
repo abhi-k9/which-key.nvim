@@ -50,6 +50,10 @@ M.fields = {
   end,
 }
 
+-- Neovim 0.13 spells typed | and \ as <Bar> and <Bslash> in keytrans().
+-- Keep those tokens for tree lookup and use the glyphs as display fallbacks.
+local literal_labels = { Bar = "|", Bslash = "\\" }
+
 ---@param lhs string
 function M.format(lhs)
   local keys = Util.keys(lhs)
@@ -64,7 +68,7 @@ function M.format(lhs)
     local parts = vim.split(inner, "-", { plain = true })
     for i, part in ipairs(parts) do
       if i == 1 or i ~= #parts or not part:match("^%w$") then
-        parts[i] = Config.icons.keys[part] or parts[i]
+        parts[i] = Config.icons.keys[part] or literal_labels[part] or part
       end
     end
     return table.concat(parts, "")

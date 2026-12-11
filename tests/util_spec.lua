@@ -27,7 +27,8 @@ describe("parse keys", function()
     },
     ["<esc>"] = { "<Esc>" },
     ["foo<baz>"] = { "f", "o", "o", "<", "b", "a", "z", ">" },
-    ["foo<bar>"] = { "f", "o", "o", "|" },
+    -- Tree edges use the same spelling as typed input, which is <Bar> on Neovim 0.13.
+    ["foo<bar>"] = { "f", "o", "o", vim.fn.keytrans("|") },
     ["foo<a-2>"] = { "f", "o", "o", "<M-2>" },
     ["foo<A-2>"] = { "f", "o", "o", "<M-2>" },
     ["foo<m-2>"] = { "f", "o", "o", "<M-2>" },
