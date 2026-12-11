@@ -12,7 +12,7 @@ local Win = require("which-key.win")
 local M = {}
 M.view = nil ---@type wk.Win?
 M.footer = nil ---@type wk.Win?
-M.timer = (vim.uv or vim.loop).new_timer()
+M.timer = vim.uv.new_timer()
 
 ---@alias wk.Sorter fun(node:wk.Item): (string|number)
 

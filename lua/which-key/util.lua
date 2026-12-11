@@ -7,7 +7,7 @@ M.cache = {
 }
 
 function M.t(str)
-  M.cache.termcodes[str] = M.cache.termcodes[str] or vim.api.nvim_replace_termcodes(str, true, true, true)
+  M.cache.termcodes[str] = M.cache.termcodes[str] or vim.keycode(str)
   return M.cache.termcodes[str]
 end
 
@@ -144,7 +144,7 @@ end
 ---@param fn F
 ---@return F
 function M.debounce(ms, fn)
-  local timer = (vim.uv or vim.loop).new_timer()
+  local timer = vim.uv.new_timer()
   return function(...)
     local args = { ... }
     timer:start(

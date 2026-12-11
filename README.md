@@ -23,7 +23,7 @@ in a popup as you type.
 
 ## ⚡️ Requirements
 
-- **Neovim** >= 0.9.4
+- **Neovim** >= 0.12.0
 - for proper icons support:
   - [mini.icons](https://github.com/echasnovski/mini.icons) _(optional)_
   - [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) _(optional)_

@@ -2,8 +2,9 @@
 
 ## Try a change in Neovim
 
-Run these commands with Git and Neovim installed. The last command puts the
-checkout first on Neovim's runtime path and starts it with a clean config.
+Run these commands with Git and Neovim 0.12.0 or newer installed. The last
+command puts the checkout first on Neovim's runtime path and starts it with a
+clean config.
 
 ```sh
 git clone https://github.com/abhi-k9/which-key.nvim
@@ -54,7 +55,7 @@ The keybinding descriptions in `plugins/presets.lua` and the window layouts in
 
 ## Run the tests
 
-Run the harness from the repository root. These commands were tested on Neovim 0.11.5.
+Run the harness from the repository root using a supported version of Neovim.
 The first run downloads the test dependencies with Git and curl and builds a
 local Lua toolchain. On Linux, have Python 3, a C compiler, Make, and the
 readline development headers installed (`libreadline-dev` on Debian or Ubuntu).

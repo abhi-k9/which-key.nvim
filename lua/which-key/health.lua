@@ -1,18 +1,6 @@
-local Buf = require("which-key.buf")
 local Config = require("which-key.config")
-local Icons = require("which-key.icons")
-local Mappings = require("which-key.mappings")
-local Migrate = require("which-key.migrate")
-local Tree = require("which-key.tree")
-local Util = require("which-key.util")
 
 local M = {}
-
-local start = vim.health.start or vim.health.report_start
-local ok = vim.health.ok or vim.health.report_ok
-local warn = vim.health.warn or vim.health.report_warn
-local error = vim.health.error or vim.health.report_error
-local info = vim.health.info or vim.health.report_info
 
 -- TODO: Add more checks
 -- * duplicate desc
@@ -20,13 +8,25 @@ local info = vim.health.info or vim.health.report_info
 -- * check for old-style mappings
 
 function M.check()
-  ok(
+  -- Check the editor before loading modules that allocate timers and inspect keymaps.
+  if not Config.check_version(vim.health.error) then
+    return
+  end
+
+  local Buf = require("which-key.buf")
+  local Icons = require("which-key.icons")
+  local Mappings = require("which-key.mappings")
+  local Migrate = require("which-key.migrate")
+  local Tree = require("which-key.tree")
+  local Util = require("which-key.util")
+
+  vim.health.ok(
     "Most of these checks are for informational purposes only.\n"
       .. "WARNINGS should be treated as a warning, and don't necessarily indicate a problem with your config.\n"
       .. "Please |DON'T| report these warnings as an issue."
   )
 
-  start("Checking your config")
+  vim.health.start("Checking your config")
 
   if #Config.issues > 0 then
     local msg = {
@@ -39,7 +39,7 @@ function M.check()
       end, Config.issues)
     )
     msg[#msg + 1] = "Please refer to the docs for more info."
-    warn(table.concat(msg, "\n"))
+    vim.health.warn(table.concat(msg, "\n"))
   end
 
   local have_icons = false
@@ -48,19 +48,19 @@ function M.check()
       provider.available = pcall(require, provider.name)
     end
     if provider.available then
-      ok("|" .. provider.name .. "| is installed")
+      vim.health.ok("|" .. provider.name .. "| is installed")
       have_icons = true
     else
-      warn("|" .. provider.name .. "| is not installed")
+      vim.health.warn("|" .. provider.name .. "| is not installed")
     end
   end
   if not have_icons then
-    warn("Keymap icon support will be limited.")
+    vim.health.warn("Keymap icon support will be limited.")
   end
 
-  start("Checking for issues with your mappings")
+  vim.health.start("Checking for issues with your mappings")
   if #Mappings.notifs == 0 then
-    ok("No issues reported")
+    vim.health.ok("No issues reported")
   end
   for _, notif in ipairs(Mappings.notifs) do
     local msg = notif.msg
@@ -71,10 +71,10 @@ function M.check()
         msg = msg .. "\n\n-- Suggested Spec:\n" .. fixed
       end
     end
-    (notif.level >= vim.log.levels.ERROR and error or warn)(msg)
+    (notif.level >= vim.log.levels.ERROR and vim.health.error or vim.health.warn)(msg)
   end
 
-  start("checking for overlapping keymaps")
+  vim.health.start("checking for overlapping keymaps")
   local found = false
 
   Buf.cleanup()
@@ -119,7 +119,7 @@ function M.check()
             end
             if #overlaps > 0 then
               found = true
-              warn(
+              vim.health.warn(
                 "In mode `"
                   .. mode.mode
                   .. "`, <"
@@ -138,24 +138,24 @@ function M.check()
   end
 
   if found then
-    ok(
+    vim.health.ok(
       "Overlapping keymaps are only reported for informational purposes.\n"
         .. "This doesn't necessarily mean there is a problem with your config."
     )
   else
-    ok("No overlapping keymaps found")
+    vim.health.ok("No overlapping keymaps found")
   end
 
-  start("Checking for duplicate mappings")
+  vim.health.start("Checking for duplicate mappings")
 
   if vim.tbl_isempty(Tree.dups) then
-    ok("No duplicate mappings found")
+    vim.health.ok("No duplicate mappings found")
   else
     for _, mappings in pairs(Tree.dups) do
       ---@type wk.Mapping[]
       mappings = vim.tbl_keys(mappings)
       local first = mappings[1]
-      warn(
+      vim.health.warn(
         "Duplicates for <"
           .. first.lhs
           .. "> in mode `"
@@ -175,7 +175,7 @@ function M.check()
           )
       )
     end
-    ok(
+    vim.health.ok(
       "Duplicate mappings are only reported for informational purposes.\n"
         .. "This doesn't necessarily mean there is a problem with your config."
     )

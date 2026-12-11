@@ -8,6 +8,9 @@ M.did_setup = false
 --- Open the popup at a key prefix in the current mode, or pass a filter to select a mode and prefix.
 ---@param opts? wk.Filter|string
 function M.show(opts)
+  if not require("which-key.config").check_version() then
+    return
+  end
   opts = opts or {}
   opts = type(opts) == "string" and { keys = opts } or opts
   if opts.delay == nil then
