@@ -1,11 +1,9 @@
-local Buf = require("which-key.buf")
 local Config = require("which-key.config")
-local Icons = require("which-key.icons")
+local Format = require("which-key.format")
 local Layout = require("which-key.layout")
 local Plugins = require("which-key.plugins")
 local State = require("which-key.state")
 local Text = require("which-key.text")
-local Tree = require("which-key.tree")
 local Util = require("which-key.util")
 local Win = require("which-key.win")
 
@@ -14,88 +12,12 @@ M.view = nil ---@type wk.Win?
 M.footer = nil ---@type wk.Win?
 M.timer = vim.uv.new_timer()
 
----@alias wk.Sorter fun(node:wk.Item): (string|number)
-
----@type table<string, wk.Sorter>
-M.fields = {
-  order = function(item)
-    return item.order and item.order or 1000
-  end,
-  ["local"] = function(item)
-    return item.keymap and item.keymap.buffer ~= 0 and 0 or 1000
-  end,
-  manual = function(item)
-    return item.mapping and item.mapping.idx or 10000
-  end,
-  desc = function(item)
-    return item.desc or "~"
-  end,
-  group = function(item)
-    return item.group and 1 or 0
-  end,
-  alphanum = function(item)
-    return item.key:find("^%w+$") and 0 or 1
-  end,
-  mod = function(item)
-    return item.key:find("^<.*>$") and 0 or 1
-  end,
-  case = function(item)
-    return item.key:lower() == item.key and 0 or 1
-  end,
-  natural = function(item)
-    local ret = item.key:gsub("%d+", function(d)
-      return ("%09d"):format(tonumber(d))
-    end)
-    return ret:lower()
-  end,
-}
-
--- Neovim 0.13 spells typed | and \ as <Bar> and <Bslash> in keytrans().
--- Keep those tokens for tree lookup and use the glyphs as display fallbacks.
-local literal_labels = { Bar = "|", Bslash = "\\" }
-
----@param lhs string
-function M.format(lhs)
-  local keys = Util.keys(lhs)
-  local ret = vim.tbl_map(function(key)
-    local inner = key:match("^<(.*)>$")
-    if not inner then
-      return key
-    end
-    if inner == "NL" then
-      inner = "C-J"
-    end
-    local parts = vim.split(inner, "-", { plain = true })
-    for i, part in ipairs(parts) do
-      if i == 1 or i ~= #parts or not part:match("^%w$") then
-        parts[i] = Config.icons.keys[part] or literal_labels[part] or part
-      end
-    end
-    return table.concat(parts, "")
-  end, keys)
-  return table.concat(ret, "")
-end
-
----@param nodes wk.Item[]
----@param fields? (string|wk.Sorter)[]
-function M.sort(nodes, fields)
-  fields = vim.deepcopy(fields or Config.sort)
-  -- Break ties in the user's sort order consistently, including keys like 2 and 10.
-  vim.list_extend(fields, { "natural", "case" })
-  table.sort(nodes, function(a, b)
-    for _, f in ipairs(fields) do
-      local field = type(f) == "function" and f or M.fields[f]
-      if field then
-        local aa = field(a)
-        local bb = field(b)
-        if aa ~= bb then
-          return aa < bb
-        end
-      end
-    end
-    return a.raw_key < b.raw_key
-  end)
-end
+-- Retain the view helpers used by existing integrations.
+M.format = Format.format
+M.item = Format.item
+M.replace = Format.replace
+M.trail = Format.trail
+M.sort = require("which-key.sort").sort
 
 function M.valid()
   return M.view and M.view:valid()
@@ -127,13 +49,23 @@ function M.update(opts)
       delay,
       0,
       vim.schedule_wrap(function()
-        Util.try(M.show)
+        if State.state ~= state then
+          return
+        end
+        local ok, err = xpcall(M.show, debug.traceback)
+        if not ok then
+          State.stop()
+          -- Interrupt only the read that was waiting for this failed draw.
+          vim.api.nvim_input("<Esc>")
+          Util.error(err)
+        end
       end)
     )
   end
 end
 
 function M.hide()
+  M.timer:stop()
   if M.view then
     M.view:hide()
     M.view = nil
@@ -144,116 +76,10 @@ function M.hide()
   end
 end
 
----@param field string
----@param value string
----@return string
-function M.replace(field, value)
-  for _, repl in pairs(Config.replace[field]) do
-    value = type(repl) == "function" and (repl(value) or value) or value:gsub(repl[1], repl[2])
-  end
-  return value
-end
-
----@param node wk.Node
-function M.icon(node)
-  -- plugin items should not get icons
-  if node.parent and node.parent.plugin then
-    return
-  end
-  if node.mapping and node.mapping.icon then
-    return Icons.get(node.mapping.icon)
-  end
-  local icon, icon_hl = Icons.get({ keymap = node.keymap, desc = node.desc })
-  if icon then
-    return icon, icon_hl
-  end
-  if node.parent then
-    return M.icon(node.parent)
-  end
-end
-
----@param node wk.Node
----@param opts? {default?: "count"|"path", parent?: wk.Node, group?: boolean}
-function M.item(node, opts)
-  opts = opts or {}
-  opts.default = opts.default or "count"
-  local child_count = (node:can_expand() or opts.group == false) and 0 or node:count()
-  local desc = node.desc
-  if not desc and node.keymap and node.keymap.rhs ~= "" and type(node.keymap.rhs) == "string" then
-    desc = node.keymap.rhs --[[@as string]]
-  end
-  if not desc and opts.default == "count" and child_count > 0 then
-    desc = child_count .. " keymap" .. (child_count > 1 and "s" or "")
-  end
-  if not desc and opts.default == "path" then
-    desc = node.keys
-  end
-  desc = M.replace("desc", desc or "")
-  local icon, icon_hl = M.icon(node)
-
-  local raw_key = node.key
-  if opts.parent and opts.parent ~= node and node.keys:find(opts.parent.keys, 1, true) == 1 then
-    raw_key = node.keys:sub(opts.parent.keys:len() + 1)
-  end
-
-  local group = node:is_group()
-  ---@type wk.Item
-  return setmetatable({
-    node = node,
-    icon = icon or "",
-    icon_hl = icon_hl,
-    key = M.replace("key", raw_key),
-    raw_key = raw_key,
-    desc = group and Config.icons.group .. desc or desc,
-    group = group,
-  }, { __index = node })
-end
-
----@param node wk.Node
----@param opts? {title?: boolean}
-function M.trail(node, opts)
-  opts = opts or {}
-
-  ---@param group? string
-  local function hl(group)
-    return opts.title and "WhichKeyTitle" or (group and ("WhichKey" .. group) or "WhichKeyGroup")
-  end
-
-  local trail = {} ---@type string[][]
-  local did_op = false
-  while node do
-    local desc = node.desc and (Config.icons.group .. M.replace("desc", node.desc))
-      or node.key and M.replace("key", node.key)
-      or ""
-    node = node.parent
-    if desc ~= "" then
-      if node and #trail > 0 then
-        table.insert(trail, 1, { " " .. Config.icons.breadcrumb .. " ", hl("Separator") })
-      end
-      table.insert(trail, 1, { desc, hl() })
-    end
-    local m = State.state.mode.mode
-    if not did_op and not node and (m == "x" or m == "o") then
-      -- The initiating operator lives in the Normal-mode tree. Include its
-      -- label when the breadcrumb reaches the root of the current mode.
-      did_op = true
-      local mode = Buf.get({ buf = State.state.mode.buf.buf, mode = "n" })
-      if mode then
-        node = mode.tree:find(m == "x" and "v" or vim.v.operator)
-      end
-    end
-  end
-  if #trail > 0 then
-    table.insert(trail, 1, { " ", hl() })
-    table.insert(trail, { " ", hl() })
-    return trail
-  end
-end
-
 ---@param root wk.Node
 ---@param node wk.Node
 ---@param expand fun(node:wk.Node): boolean
----@param filter fun(node:wk.Node): boolean
+---@param filter fun(node:wk.Node, own?:boolean): boolean
 ---@param ret? wk.Item[]
 function M.expand(root, node, expand, filter, ret)
   ret = ret or {}
@@ -261,10 +87,10 @@ function M.expand(root, node, expand, filter, ret)
     return ret
   end
   if not node:is_plugin() and expand(node) then
-    if node.keymap then
+    if (node.keymap or node.action) and filter(node, true) then
       ret[#ret + 1] = M.item(node, { group = false, parent = root })
     end
-    for _, child in ipairs(node:children()) do
+    for _, child in ipairs(node:children(State.state.snapshot)) do
       M.expand(root, child, expand, filter, ret)
     end
   else
@@ -282,14 +108,14 @@ function M.show()
   local text = Text.new()
 
   ---@type wk.Node[]
-  local children = state.node:children()
+  local children = state.node:children(state.snapshot)
 
   if state.filter.global == false and state.filter.expand == nil then
     state.filter.expand = true
   end
 
   ---@param node wk.Node
-  local function filter(node)
+  local function filter(node, own)
     local l = state.filter["local"] ~= false
     local g = state.filter.global ~= false
     if not g and not l then
@@ -298,8 +124,7 @@ function M.show()
     if g and l then
       return true
     end
-    local is_local = node:is_local()
-    return l and is_local or g and not is_local
+    return node:matches_scope(l, own)
   end
 
   ---@param node wk.Node
@@ -346,7 +171,7 @@ function M.show()
     width = Layout.dim(vim.o.columns, vim.o.columns, opts.width),
     height = Layout.dim(vim.o.lines, vim.o.lines, opts.height),
   }
-  local _, _, max_row_width = t:cells()
+  local cells, widths, max_row_width = t:cells()
   -- Fit as many columns of mappings as the widest measured row allows, then
   -- divide the space evenly. Items read down each column before moving right.
   local box_width = Layout.dim(max_row_width, container.width, Config.layout.width)
@@ -354,7 +179,7 @@ function M.show()
   box_width = math.floor(container.width / box_count)
   local box_height = math.max(math.ceil(#items / box_count), 2)
 
-  local rows = t:layout({ width = box_width - Config.layout.spacing })
+  local rows = t:layout({ width = box_width - Config.layout.spacing }, cells, widths)
 
   for _ = 1, Config.win.padding[1] + 1 do
     text:nl()

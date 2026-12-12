@@ -5,13 +5,18 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     uses: folke/github/.github/workflows/ci.yml@main
-    secrets: inherit
     with:
       plugin: which-key.nvim
-      repo: folke/which-key.nvim
+      repo: abhi-k9/which-key.nvim
+      # Check generated files in the PR. Keep publishing under maintainer control.
+      docs: false
+      release: false
 
   neovim-compatibility:
     name: Neovim ${{ matrix.version }}
@@ -20,8 +25,6 @@ jobs:
         version: ["0.12.0", "0.13.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v6
       - uses: folke/github/neovim@main
@@ -31,3 +34,23 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libreadline-dev
       - name: Run tests
         run: ./scripts/test
+
+      - name: Regenerate README blocks
+        if: matrix.version == '0.13.0'
+        env:
+          LAZY_OFFLINE: "1"
+        run: ./scripts/docs
+      - name: Regenerate Neovim help
+        if: matrix.version == '0.13.0'
+        uses: kdheepak/panvimdoc@3ff7d8a4c9f0e09719ae3f2d2831f9f3e964680c
+        with:
+          vimdoc: which-key.nvim
+          version: Neovim
+          description: which-key.nvim docs
+          nodate: true
+          novimversion: true
+          demojify: true
+          treesitter: true
+      - name: Check generated documentation
+        if: matrix.version == '0.13.0'
+        run: git diff --exit-code -- README.md doc/which-key.nvim.txt

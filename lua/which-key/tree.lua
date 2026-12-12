@@ -4,11 +4,9 @@ local Util = require("which-key.util")
 
 ---@class wk.Tree
 ---@field root wk.Node
+---@field dups table<string, table<wk.Mapping|wk.Keymap, true>>
 local M = {}
 M.__index = M
-
----@type table<string, table<wk.Mapping|wk.Keymap, true>>
-M.dups = {}
 
 function M.new()
   local self = setmetatable({}, M)
@@ -18,6 +16,9 @@ end
 
 function M:clear()
   self.root = Node.new()
+  -- Neovim returns fresh keymap tables on each refresh. Keep duplicates only
+  -- for the current tree so health reports cannot retain obsolete callbacks.
+  self.dups = {}
 end
 
 --- Index each keystroke in the lhs as one edge. A single node can carry both
@@ -35,9 +36,9 @@ function M:add(keymap, virtual)
     ---@cast node wk.Node
     if node.mapping and not keymap.preset and not node.mapping.preset then
       local id = keymap.mode .. ":" .. node.keys
-      M.dups[id] = M.dups[id] or {}
-      M.dups[id][keymap] = true
-      M.dups[id][node.mapping] = true
+      self.dups[id] = self.dups[id] or {}
+      self.dups[id][keymap] = true
+      self.dups[id][node.mapping] = true
     end
     if not (keymap.preset and node.keymap and node.keymap.desc) then
       node.mapping = keymap --[[@as wk.Mapping]]
@@ -83,7 +84,7 @@ function M:fix()
 end
 
 ---@param keys string|string[]
----@param opts? { create?: boolean, expand?: boolean }
+---@param opts? { create?: boolean, expand?: boolean, snapshot?: wk.Snapshot }
 ---@return wk.Node?
 function M:find(keys, opts)
   keys = type(keys) == "string" and Util.keys(keys) or keys
@@ -98,8 +99,11 @@ function M:walk(fn, opts)
   opts = opts or {}
   ---@type wk.Node[]
   local queue = { self.root }
-  while #queue > 0 do
-    local node = table.remove(queue, 1) ---@type wk.Node
+  -- Advance a cursor instead of shifting the entire frontier on each visit.
+  local head = 1
+  while head <= #queue do
+    local node = queue[head]
+    head = head + 1
     if node == self.root or fn(node) ~= false then
       local children = opts.expand and node:children() or node._children
       for _, child in pairs(children) do

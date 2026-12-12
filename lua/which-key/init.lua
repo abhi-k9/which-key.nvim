@@ -11,8 +11,8 @@ function M.show(opts)
   if not require("which-key.config").check_version() then
     return
   end
-  opts = opts or {}
-  opts = type(opts) == "string" and { keys = opts } or opts
+  require("which-key.config").ensure_loaded()
+  opts = type(opts) == "string" and { keys = opts } or vim.tbl_extend("force", {}, opts or {})
   if opts.delay == nil then
     opts.delay = 0
   end
@@ -39,11 +39,7 @@ end
 ---@param mappings wk.Spec
 ---@param opts? wk.Mapping
 function M.register(mappings, opts)
-  if opts then
-    for k, v in pairs(opts) do
-      mappings[k] = v
-    end
-  end
+  mappings = vim.tbl_extend("force", {}, mappings, opts or {})
   M.add(mappings, { version = 1 })
 end
 

@@ -20,7 +20,7 @@ end
 ---@param node wk.Node
 ---@param no_single? boolean
 local function is_safe(node, no_single)
-  if node.keymap or is_special(node) or node:count() == 0 then
+  if node.keymap or is_special(node) or not node:is_group() then
     return false
   end
   if no_single and #node.path == 1 then
@@ -70,7 +70,7 @@ function Mode:attach()
     -- Returning false prunes the walk. Once a prefix can open WhichKey,
     -- the active session can read the remaining keys itself.
     self.tree:walk(function(node)
-      if node.keymap and node.keymap.nowait then
+      if Util.nowait(node.keymap) then
         return false
       end
       if is_safe(node, true) then
@@ -84,7 +84,7 @@ function Mode:attach()
   for _, t in ipairs(Config.triggers.mappings) do
     if self:has(t) then
       local node = self.tree:find(t.lhs)
-      if node and is_safe(node) then
+      if node and is_safe(node) and not node:has_nowait_ancestor() then
         table.insert(self.triggers, node)
       end
     end
@@ -124,7 +124,7 @@ function Mode:update()
   ---@cast mappings wk.Keymap[]
 
   for _, mapping in ipairs(mappings) do
-    if mapping.desc and mapping.desc:find("which-key-trigger", 1, true) then
+    if Triggers.owns(mapping) then
       -- ignore which-key triggers
     elseif Util.is_nop(mapping.rhs) then
       self.tree:add(mapping, true)
@@ -134,9 +134,12 @@ function Mode:update()
   end
 
   -- Overlay WhichKey descriptions and groups on the same nodes as their Neovim keymaps.
-  for _, m in ipairs(Config.mappings) do
-    if self:has(m) then
-      self.tree:add(m, true)
+  -- Local descriptions have the same precedence as local keymaps.
+  for _, list in ipairs({ Config.mappings, Config.local_mappings[self.buf.buf] }) do
+    for _, m in ipairs(list) do
+      if self:has(m) then
+        self.tree:add(m, true)
+      end
     end
   end
 
@@ -210,23 +213,25 @@ local M = {}
 M.Buf = Buf
 M.bufs = {} ---@type table<number,wk.Buffer>
 
+function M.disabled(buf)
+  return vim.tbl_contains(Config.disable.ft, vim.bo[buf].filetype)
+    or vim.tbl_contains(Config.disable.bt, vim.bo[buf].buftype)
+end
+
 ---@param opts? wk.Filter
 function M.get(opts)
   opts = opts or {}
   local buf = resolve_buf(opts.buf)
 
   if not vim.api.nvim_buf_is_valid(buf) then
-    M.bufs[buf] = nil
+    M.evict(buf)
     return
   end
 
-  local ft = vim.bo[buf].filetype
-  local bt = vim.bo[buf].buftype
-
-  if vim.tbl_contains(Config.disable.ft, ft) then
-    return
-  end
-  if vim.tbl_contains(Config.disable.bt, bt) then
+  if M.disabled(buf) then
+    if M.bufs[buf] then
+      M.clear({ buf = buf })
+    end
     return
   end
 
@@ -238,10 +243,40 @@ function M.get(opts)
   return M.bufs[buf]:get(opts)
 end
 
+-- An add() batch can affect global modes, local modes, or both. Leave unrelated
+-- trees and their installed triggers intact, even in other modes of the same buffer.
+---@param affected table<number,table<string,boolean>>
+function M.invalidate(affected)
+  local function matches(modes, mode)
+    return modes and (modes[mode] or (modes.v and (mode == "x" or mode == "s")))
+  end
+  for buf, entry in pairs(M.bufs) do
+    for mode in pairs(entry.modes) do
+      if matches(affected[0], mode) or matches(affected[buf], mode) then
+        entry:clear({ mode = mode })
+        if buf == vim.api.nvim_get_current_buf() and mode == Util.mapmode() then
+          -- Rebuild after the current batch of registrations has settled.
+          vim.schedule(M.get)
+        end
+      end
+    end
+  end
+end
+
+function M.evict(buf)
+  M.bufs[buf] = nil
+  Config.local_mappings[buf] = nil
+end
+
 function M.cleanup()
+  for buf in pairs(Config.local_mappings) do
+    if not vim.api.nvim_buf_is_valid(buf) then
+      M.evict(buf)
+    end
+  end
   for buf, _ in pairs(M.bufs) do
     if not vim.api.nvim_buf_is_valid(buf) then
-      M.bufs[buf] = nil
+      M.evict(buf)
     end
   end
 end
@@ -252,7 +287,7 @@ function M.clear(opts)
   if not opts.buf then
     M.cleanup()
   elseif not vim.api.nvim_buf_is_valid(opts.buf) then
-    M.bufs[opts.buf] = nil
+    M.evict(opts.buf)
     return
   end
   ---@type number[]

@@ -13,11 +13,11 @@ function M.check()
     return
   end
 
+  Config.ensure_loaded()
   local Buf = require("which-key.buf")
   local Icons = require("which-key.icons")
   local Mappings = require("which-key.mappings")
   local Migrate = require("which-key.migrate")
-  local Tree = require("which-key.tree")
   local Util = require("which-key.util")
 
   vim.health.ok(
@@ -78,24 +78,48 @@ function M.check()
   local found = false
 
   Buf.cleanup()
+  Buf.get()
 
   -- Global keymaps appear in multiple buffer trees. Report each overlapping
   -- mode/prefix once so the same warning doesn't fill the health report.
   ---@type table<string, boolean>
   local reported = {}
+  local duplicates = {}
+  local proxy_errors = {}
 
   local mapmodes = vim.split("nixsotc", "")
 
   for _, buf in pairs(Buf.bufs) do
     for _, mapmode in ipairs(mapmodes) do
-      local mode = buf:get({ mode = mapmode })
+      local mode = Buf.get({ buf = buf.buf, mode = mapmode })
       if mode then
+        for id, entries in pairs(mode.tree.dups) do
+          -- Global registrations are repeated in every buffer tree.
+          local scope = ""
+          for entry in pairs(entries) do
+            if entry.buffer and entry.buffer ~= 0 then
+              scope = " (buffer " .. buf.buf .. ")"
+              break
+            end
+          end
+          duplicates[id .. scope] = { scope = scope, entries = entries }
+        end
+        -- The overlap walk prunes subtrees. Inspect proxies independently so a
+        -- shorter overlapping binding cannot hide a cycle in a deeper prefix.
+        mode.tree:walk(function(node)
+          if node:is_proxy() then
+            local err = require("which-key.expand").proxy_error(node)
+            if err then
+              proxy_errors[err] = true
+            end
+          end
+        end)
         mode.tree:walk(function(node)
           local km = node.keymap
           if not km or Util.is_nop(km.rhs) or node.keys:sub(1, 6) == "<Plug>" then
             return
           end
-          if node.keymap and node:count() > 0 then
+          if node.keymap and next(node._children) then
             local id = mode.mode .. ":" .. node.keys
             if reported[id] then
               return
@@ -106,7 +130,7 @@ function M.check()
             if node.desc and node.desc ~= "" then
               descs[#descs + 1] = "- <" .. node.keys .. ">: " .. node.desc
             end
-            local queue = node:children()
+            local queue = vim.tbl_values(node._children)
             while #queue > 0 do
               local child = table.remove(queue)
               if child.keymap then
@@ -115,7 +139,7 @@ function M.check()
                   descs[#descs + 1] = "- <" .. child.keys .. ">: " .. child.desc
                 end
               end
-              vim.list_extend(queue, child:children())
+              vim.list_extend(queue, vim.tbl_values(child._children))
             end
             if #overlaps > 0 then
               found = true
@@ -146,21 +170,30 @@ function M.check()
     vim.health.ok("No overlapping keymaps found")
   end
 
+  if next(proxy_errors) then
+    vim.health.start("Checking proxy mappings")
+  end
+  for err in pairs(proxy_errors) do
+    vim.health.error(err)
+  end
+
   vim.health.start("Checking for duplicate mappings")
 
-  if vim.tbl_isempty(Tree.dups) then
+  if vim.tbl_isempty(duplicates) then
     vim.health.ok("No duplicate mappings found")
   else
-    for _, mappings in pairs(Tree.dups) do
+    for _, group in pairs(duplicates) do
       ---@type wk.Mapping[]
-      mappings = vim.tbl_keys(mappings)
+      local mappings = vim.tbl_keys(group.entries)
       local first = mappings[1]
       vim.health.warn(
         "Duplicates for <"
           .. first.lhs
           .. "> in mode `"
           .. first.mode
-          .. "`:\n"
+          .. "`"
+          .. group.scope
+          .. ":\n"
           .. table.concat(
             vim.tbl_map(function(m)
               m = vim.deepcopy(m)

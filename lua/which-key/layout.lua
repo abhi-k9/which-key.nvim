@@ -84,9 +84,38 @@ function Table:cells(opts)
   return cells, widths, total
 end
 
+-- Find the longest prefix that fits, keeping composing characters with their
+-- base. Reserve the actual display width of the configured ellipsis.
+local function truncate(value, width, spacing)
+  local ellipsis = Config.icons.ellipsis
+  local suffix = dw(ellipsis)
+  if width < suffix then
+    return (" "):rep(width)
+  end
+  local available = math.max(0, width - suffix - spacing)
+  local lo, hi = 0, vim.fn.strchars(value, 1)
+  while lo < hi do
+    local mid = math.ceil((lo + hi) / 2)
+    if dw(vim.fn.strcharpart(value, 0, mid, 1)) <= available then
+      lo = mid
+    else
+      hi = mid - 1
+    end
+  end
+  local prefix = vim.fn.strcharpart(value, 0, lo, 1)
+  return prefix .. ellipsis .. (" "):rep(width - dw(prefix) - suffix)
+end
+
 ---@param opts {width: number, spacing?: number}
-function Table:layout(opts)
-  local cells, widths = self:cells(opts)
+---@param cells? string[][]
+---@param widths? number[]
+function Table:layout(opts, cells, widths)
+  if not cells or not widths then
+    cells, widths = self:cells(opts)
+  else
+    -- A caller may reuse its measurements for different window sizes.
+    widths = vim.list_slice(widths)
+  end
 
   local free = opts.width
 
@@ -116,15 +145,7 @@ function Table:layout(opts)
       local value = row[c]
       local width = dw(value)
       if width > widths[c] then
-        local old = value
-        value = ""
-        for i = 0, vim.fn.strchars(old) do
-          value = value .. vim.fn.strcharpart(old, i, 1)
-          if dw(value) >= widths[c] - 1 - (opts.spacing or 1) then
-            break
-          end
-        end
-        value = value .. Config.icons.ellipsis .. string.rep(" ", opts.spacing or 1)
+        value = truncate(value, widths[c], opts.spacing or 1)
       else
         local align = col.align or "left"
         if align == "left" then

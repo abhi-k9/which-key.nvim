@@ -27,7 +27,15 @@ function M.expand()
     return {}
   end
 
-  local cursor_word = vim.fn.expand("<cword>")
+  -- expand("<cword>") raises E348 on a blank line. In that case, keep
+  -- Neovim's native z= behavior by returning no suggestions.
+  local ok, cursor_word = pcall(vim.fn.expand, "<cword>")
+  if not ok then
+    if tostring(cursor_word):find("E348:", 1, true) then
+      return {}
+    end
+    error(cursor_word, 0)
+  end
   -- get a misspelled word from under the cursor, if not found, then use the cursor_word instead
   local bad = vim.fn.spellbadword(cursor_word)
   local word = bad[1] == "" and cursor_word or bad[1]
@@ -41,6 +49,9 @@ function M.expand()
   local keys = "1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
   for i, label in ipairs(suggestions) do
+    if i > #keys then
+      break
+    end
     local key = keys:sub(i, i)
 
     table.insert(items, {

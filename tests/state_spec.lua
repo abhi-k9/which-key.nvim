@@ -8,13 +8,20 @@ describe("focus loss", function()
       input[#input + 1] = keys
       return #keys
     end
+    local fire
+    local timer = {
+      start = function(_, _, _, callback)
+        fire = callback
+      end,
+    }
+    local focus = require("which-key.events").focus_handler(State, timer)
     State.state = {}
-    vim.api.nvim_exec_autocmds("FocusLost", {})
+    focus({ event = "FocusLost" })
     State.stop()
-    -- Let the five-second focus timer fire after its original session has ended.
-    vim.wait(5100, function()
-      return #input > 0
-    end)
+    fire()
+    State.state = {}
+    fire()
+    State.stop()
     vim.api.nvim_input = original
     assert.same({}, input)
   end)

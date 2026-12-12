@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Ask a question
-    url: https://github.com/folke/which-key.nvim/discussions
-    about: Use Github discussions instead
+  - name: Troubleshoot a mapping
+    url: https://github.com/abhi-k9/which-key.nvim#troubleshooting
+    about: Check mapping precedence, filetypes, and dynamic groups.

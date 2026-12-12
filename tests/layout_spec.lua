@@ -38,3 +38,34 @@ describe("dim", function()
     end)
   end
 end)
+
+describe("column truncation", function()
+  it("keeps wide and combining characters within the measured width", function()
+    local t = layout.new({
+      cols = { { key = "desc", width = math.huge } },
+      rows = { { desc = "全世界こんにちは" }, { desc = "été très long" } },
+    })
+    local cells, widths = t:cells()
+    local original = vim.deepcopy(widths)
+    for width = 0, 7 do
+      local rows = t:layout({ width = width }, cells, widths)
+      for _, row in ipairs(rows) do
+        assert.equal(width, vim.fn.strdisplaywidth(row[1].value))
+      end
+    end
+    assert.same(original, widths)
+    assert.equal("é… ", t:layout({ width = 3 }, cells, widths)[2][1].value)
+  end)
+
+  it("accounts for custom ellipses wider than one cell", function()
+    local icons = require("which-key.config").icons
+    local saved = icons.ellipsis
+    icons.ellipsis = "..."
+    local t = layout.new({ cols = { { key = "desc", width = math.huge } }, rows = { { desc = "abcdefghi" } } })
+    local tiny = t:layout({ width = 2 })
+    local wide = t:layout({ width = 5 })
+    icons.ellipsis = saved
+    assert.equal("  ", tiny[1][1].value)
+    assert.equal("a... ", wide[1][1].value)
+  end)
+end)

@@ -1,35 +1,22 @@
-# 💥 What's New in 3.0?
+# What's new in this fork
 
-Major update for [which-key.nvim](https://github.com/folke/which-key.nvim)! This release includes a complete rewrite and several new features.
-**which-key** was my very first plugin, so it was time for a fresh start. 🎉
+## Unreleased
 
-- ✨ **Full Rewrite**: Improved performance and functionality.
-- 👀 **Visual & Operator Pending Mode Integration**: Now uses `ModeChanged`, eliminating the need for operator remappings.
-- 🔧 **Simplified Mappings**: Removed obscure secret mappings.
-- 🔒 **Safer Auto Triggers**: Auto triggers are now never created for single keys apart from `g` and `z`. All other letters are unsafe.
-- ⏱️ **Delay**: Set delay independently of `timeoutlen`.
-- 🛠️ **Layout**:
-  - Presets: `classic`, `modern`, and `helix`.
-  - Enable/disable which-key for specific modes.
-  - Configurable sorting with options like `local`, `order`, `group`, `alphanum`, `mod`, `lower`, `icase`, `desc`, and `manual`.
-  - Expand groups with fewer keymaps.
-  - Customizable string replacements for `key` and `desc`.
-- 🎨 **Icon Support**:
-  - Auto-detect icons for keymaps using `lazy.nvim`.
-  - Custom icon rules and specifications for mapping levels.
-- 🚫 **Never Get in the Way**: Avoids overlapping with the cursor.
-- 🗂️ **New Mapping Spec**: New and better mappings spec, more in line with `vim.keymap.set` and how you define keymaps with [lazy.nvim](https://github.com/folke/lazy.nvim)
-- 🐛 New Bugs: Lots of new and exciting bugs to discover! 🐞
+This fork of [folke/which-key.nvim](https://github.com/folke/which-key.nvim)
+requires Neovim 0.12.0 or newer. CI covers 0.12.0, 0.13.0 and stable.
 
-## Screenshots
+- Dynamic pickers keep their choices stable from display through selection.
+  Multi-key actions run their own callbacks. Reopen a group to see new targets.
+- Literal `<`, `|` and `\` keys retain their labels and replay correctly.
+  Existing mappings survive trigger cleanup. Switching to a disabled filetype
+  or buffer type releases the triggers.
+- Mapping specs can be reused across buffers. Both `buf` and the older
+  `buffer` field are accepted. Buffer-local filters use actual keymap scope.
+- Register previews are limited to 512 bytes of source text. Register
+  contents remain intact. Wide characters fit the available column width.
+- Health reports flag circular proxies and discard superseded duplicates.
+  Wiping a buffer releases its local specs.
+- Sorting supports `natural` and `case`. See the [README](README.md) for
+  the complete list and the [contributor guide](CONTRIBUTING.md) for tests.
 
-**Classic Mode**
-![image](https://github.com/folke/which-key.nvim/assets/292349/14195bd3-1015-4c44-81c6-4ef8f2410c1b)
-
-**Modern Mode**
-![image](https://github.com/folke/which-key.nvim/assets/292349/842e9311-ded9-458a-bed4-2b12f075c85f)
-
-**Helix Mode**
-![image](https://github.com/folke/which-key.nvim/assets/292349/ca553e0c-e92d-4968-9dce-de91601c5c5c)
-
-For detailed configuration and usage instructions, refer to the updated README.
+See [CHANGELOG.md](CHANGELOG.md) for the earlier release history.

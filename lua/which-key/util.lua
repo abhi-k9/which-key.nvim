@@ -28,6 +28,11 @@ function M.is_nop(rhs)
   return type(rhs) == "string" and (rhs == "" or rhs:lower() == "<nop>")
 end
 
+-- nvim_get_keymap() returns integer flags, while specs use Lua booleans.
+function M.nowait(keymap)
+  return keymap ~= nil and (keymap.nowait == 1 or keymap.nowait == true)
+end
+
 --- Convert a mapping's lhs to the printable form returned by keytrans().
 --- This lets tree paths and keys read from getcharstr() use the same spelling.
 ---@param lhs string
@@ -68,7 +73,8 @@ function M.keys(lhs, opts)
     elseif special then
       special = special .. char
       if char == ">" then
-        ret[#ret + 1] = special == "<lt>" and "<" or special
+        -- Keep <lt> encoded until display. Raw "<" can turn a literal sequence into a keycode on replay.
+        ret[#ret + 1] = special
         special = nil
       end
     else
@@ -135,16 +141,6 @@ function M.error(msg, opts)
   M.notify(msg, vim.tbl_extend("keep", { level = vim.log.levels.ERROR }, opts or {}))
 end
 
----@param opts? {msg?: string}
-function M.try(fn, opts)
-  local ok, err = pcall(fn)
-  if not ok then
-    local msg = opts and opts.msg or "Something went wrong:"
-    msg = msg .. "\n" .. err
-    M.error(msg)
-  end
-end
-
 ---@param buf number
 ---@param row number
 ---@param ns number
@@ -168,10 +164,13 @@ local function set_opts(n, type, opts)
   ---@diagnostic disable-next-line: no-unknown
   for k, v in pairs(opts or {}) do
     ---@diagnostic disable-next-line: no-unknown
-    pcall(vim.api.nvim_set_option_value, k, v, type == "win" and {
+    local ok, err = pcall(vim.api.nvim_set_option_value, k, v, type == "win" and {
       scope = "local",
       win = n,
     } or { buf = n })
+    if not ok then
+      M.debug("Unable to set " .. k, err)
+    end
   end
 end
 
