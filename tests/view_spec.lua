@@ -58,3 +58,47 @@ describe("configured key icons", function()
     end
   end)
 end)
+
+describe("formatting and sorting", function()
+  it("computes custom ranks once per item and uses natural order to break ties", function()
+    local calls = 0
+    local rows = {}
+    for _, key in ipairs({ "10", "2", "1", "a" }) do
+      rows[#rows + 1] = { key = key, raw_key = key }
+    end
+    View.sort(rows, {
+      function(item)
+        calls = calls + 1
+        return item.key == "a" and 0 or 1
+      end,
+    })
+    assert.equal(#rows, calls)
+    assert.same(
+      { "a", "1", "2", "10" },
+      vim.tbl_map(function(row)
+        return row.key
+      end, rows)
+    )
+  end)
+
+  it("evaluates each description and icon once for a row", function()
+    local calls = { desc = 0, icon = 0 }
+    local mapping = require("which-key.mappings").parse({
+      "a",
+      desc = function()
+        calls.desc = calls.desc + 1
+        return "File"
+      end,
+      icon = function()
+        calls.icon = calls.icon + 1
+        return "F"
+      end,
+    })[1]
+    local tree = require("which-key.tree").new()
+    tree:add(mapping, true)
+    local item = View.item(tree:find("a"))
+    assert.equal("File", item.desc)
+    assert.equal("F", item.icon)
+    assert.same({ desc = 1, icon = 1 }, calls)
+  end)
+end)

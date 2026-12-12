@@ -167,8 +167,9 @@ function M._get(rules, opts, check_ft)
 
   -- pattern icons
   if opts.desc then
+    local desc = opts.desc:lower()
     for _, icon in ipairs(rules) do
-      if icon.pattern and opts.desc:lower():find(icon.pattern) then
+      if icon.pattern and desc:find(icon.pattern) then
         local ico, hl = M.get_icon(icon)
         if ico then
           return ico, hl

@@ -39,6 +39,7 @@ local function generated(node, entries)
     if type(mapping.rhs) == "string" then
       Util.error("expand mappings only support functions as rhs: " .. mapping.lhs)
     else
+      mapping.buffer = mapping.buffer or node.mapping.buffer
       tree:add(mapping, true)
     end
   end

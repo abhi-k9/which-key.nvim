@@ -35,14 +35,20 @@ function M:has_nowait_ancestor()
   return false
 end
 
-function M:is_local()
+function M:matches_scope(want_local, own)
   -- A leader is just a prefix. Its spelling cannot tell us the scope of a binding.
   local binding = self.keymap or self.mapping
-  if binding and binding.buffer and binding.buffer > 0 then
-    return true
+  if binding then
+    local is_local = (binding.buffer or 0) > 0
+    if is_local == want_local then
+      return true
+    end
+  end
+  if own then
+    return false
   end
   for _, child in pairs(self._children) do
-    if child:is_local() then
+    if child:matches_scope(want_local) then
       return true
     end
   end
