@@ -70,7 +70,7 @@ function Mode:attach()
     -- Returning false prunes the walk. Once a prefix can open WhichKey,
     -- the active session can read the remaining keys itself.
     self.tree:walk(function(node)
-      if node.keymap and node.keymap.nowait then
+      if Util.nowait(node.keymap) then
         return false
       end
       if is_safe(node, true) then
@@ -84,7 +84,7 @@ function Mode:attach()
   for _, t in ipairs(Config.triggers.mappings) do
     if self:has(t) then
       local node = self.tree:find(t.lhs)
-      if node and is_safe(node) then
+      if node and is_safe(node) and not node:has_nowait_ancestor() then
         table.insert(self.triggers, node)
       end
     end
@@ -124,7 +124,7 @@ function Mode:update()
   ---@cast mappings wk.Keymap[]
 
   for _, mapping in ipairs(mappings) do
-    if mapping.desc and mapping.desc:find("which-key-trigger", 1, true) then
+    if Triggers.owns(mapping) then
       -- ignore which-key triggers
     elseif Util.is_nop(mapping.rhs) then
       self.tree:add(mapping, true)
@@ -213,6 +213,11 @@ local M = {}
 M.Buf = Buf
 M.bufs = {} ---@type table<number,wk.Buffer>
 
+function M.disabled(buf)
+  return vim.tbl_contains(Config.disable.ft, vim.bo[buf].filetype)
+    or vim.tbl_contains(Config.disable.bt, vim.bo[buf].buftype)
+end
+
 ---@param opts? wk.Filter
 function M.get(opts)
   opts = opts or {}
@@ -223,13 +228,10 @@ function M.get(opts)
     return
   end
 
-  local ft = vim.bo[buf].filetype
-  local bt = vim.bo[buf].buftype
-
-  if vim.tbl_contains(Config.disable.ft, ft) then
-    return
-  end
-  if vim.tbl_contains(Config.disable.bt, bt) then
+  if M.disabled(buf) then
+    if M.bufs[buf] then
+      M.clear({ buf = buf })
+    end
     return
   end
 
@@ -252,6 +254,10 @@ function M.invalidate(affected)
     for mode in pairs(entry.modes) do
       if matches(affected[0], mode) or matches(affected[buf], mode) then
         entry:clear({ mode = mode })
+        if buf == vim.api.nvim_get_current_buf() and mode == Util.mapmode() then
+          -- Rebuild after the current batch of registrations has settled.
+          vim.schedule(M.get)
+        end
       end
     end
   end

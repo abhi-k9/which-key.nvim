@@ -27,13 +27,15 @@ describe("popup selection", function()
         buf = buf,
         group = "dynamic",
         expand = function()
-          return { {
-            "ab",
-            function()
-              action = "selected"
-            end,
-            desc = "choice",
-          } }
+          return {
+            {
+              "ab",
+              function()
+                action = "selected"
+              end,
+              desc = "choice",
+            },
+          }
         end,
       },
     })
@@ -59,5 +61,60 @@ describe("popup selection", function()
     local current = vim.api.nvim_get_current_buf()
     vim.api.nvim_buf_delete(second, { force = true })
     assert.equal(buf, current)
+  end)
+
+  it("looks up and replays literal less-than without interpreting it as an operator", function()
+    local called = false
+    vim.keymap.set("n", ";<lt>x", function()
+      called = true
+    end, { buf = buf })
+    vim.api.nvim_feedkeys("<x", "mt", false)
+    wk.show(";")
+    vim.api.nvim_feedkeys("", "x", false)
+    assert.is_true(called)
+  end)
+
+  it("cleans up the current session and propagates errors from generated actions", function()
+    wk.add({
+      {
+        ";a",
+        buf = buf,
+        group = "errors",
+        expand = function()
+          return { {
+            "x",
+            function()
+              error("picker error")
+            end,
+            desc = "error",
+          } }
+        end,
+      },
+    })
+    State.getchar = function()
+      View.show()
+      return true, "x"
+    end
+    local ok, err = pcall(wk.show, ";a")
+    assert.is_false(ok)
+    assert.matches("picker error", err)
+    assert.is_nil(State.state)
+    assert.is_nil(View.view)
+    assert.is_nil(View.footer)
+  end)
+
+  it("uses mapping scope when leader and localleader coincide", function()
+    vim.keymap.set("n", "<leader>fb", function() end, { buf = buf, desc = "LocalChoice" })
+    vim.keymap.set("n", "<leader>fa", function() end, { desc = "GlobalChoice" })
+    local text
+    State.getchar = function()
+      View.show()
+      text = table.concat(vim.api.nvim_buf_get_lines(View.view.buf, 0, -1, false))
+      return true, vim.keycode("<Esc>")
+    end
+    wk.show({ global = false })
+    vim.keymap.del("n", "<leader>fa")
+    assert.matches("LocalChoice", text)
+    assert.is_nil(text:find("GlobalChoice"))
   end)
 end)

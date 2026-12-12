@@ -28,6 +28,11 @@ function M.is_nop(rhs)
   return type(rhs) == "string" and (rhs == "" or rhs:lower() == "<nop>")
 end
 
+-- nvim_get_keymap() returns integer flags, while specs use Lua booleans.
+function M.nowait(keymap)
+  return keymap ~= nil and (keymap.nowait == 1 or keymap.nowait == true)
+end
+
 --- Convert a mapping's lhs to the printable form returned by keytrans().
 --- This lets tree paths and keys read from getcharstr() use the same spelling.
 ---@param lhs string
@@ -68,7 +73,8 @@ function M.keys(lhs, opts)
     elseif special then
       special = special .. char
       if char == ">" then
-        ret[#ret + 1] = special == "<lt>" and "<" or special
+        -- Keep <lt> encoded until display. Raw "<" can turn a literal sequence into a keycode on replay.
+        ret[#ret + 1] = special
         special = nil
       end
     else

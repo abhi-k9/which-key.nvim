@@ -52,7 +52,7 @@ M.fields = {
 
 -- Neovim 0.13 spells typed | and \ as <Bar> and <Bslash> in keytrans().
 -- Keep those tokens for tree lookup and use the glyphs as display fallbacks.
-local literal_labels = { Bar = "|", Bslash = "\\" }
+local literal_labels = { lt = "<", Bar = "|", Bslash = "\\" }
 
 ---@param lhs string
 function M.format(lhs)
@@ -127,13 +127,23 @@ function M.update(opts)
       delay,
       0,
       vim.schedule_wrap(function()
-        Util.try(M.show)
+        if State.state ~= state then
+          return
+        end
+        local ok, err = xpcall(M.show, debug.traceback)
+        if not ok then
+          State.stop()
+          -- Interrupt only the read that was waiting for this failed draw.
+          vim.api.nvim_input("<Esc>")
+          Util.error(err)
+        end
       end)
     )
   end
 end
 
 function M.hide()
+  M.timer:stop()
   if M.view then
     M.view:hide()
     M.view = nil

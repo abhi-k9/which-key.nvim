@@ -5,6 +5,7 @@ local Util = require("which-key.util")
 ---@field mode string
 ---@field keys string
 ---@field plugin? string
+---@field callback? fun()
 
 local M = {}
 M._triggers = {} ---@type table<string, wk.Trigger>
@@ -12,57 +13,62 @@ M.suspended = {} ---@type table<wk.Mode, boolean>
 
 M.timer = vim.uv.new_timer()
 
---- Checks if a mapping already exists that is not a which-key trigger.
----@param trigger wk.Trigger
-function M.is_mapped(trigger)
-  ---@type wk.Keymap?
-  local km
-  pcall(vim.api.nvim_buf_call, trigger.buf, function()
-    km = vim.fn.maparg(trigger.keys, trigger.mode, false, true) --[[@as wk.Keymap]]
+-- A description is user-editable. Use the installed callback as proof of ownership.
+local callbacks = setmetatable({}, { __mode = "k" })
+
+function M.owns(mapping)
+  return callbacks[mapping.callback] == true
+end
+
+local function lookup(trigger)
+  if not vim.api.nvim_buf_is_valid(trigger.buf) then
+    return
+  end
+  local ok, km = pcall(vim.api.nvim_buf_call, trigger.buf, function()
+    return vim.fn.maparg(trigger.keys, trigger.mode, false, true)
   end)
-  -- not mapped
-  if not km or vim.tbl_isempty(km) then
-    return false
+  if ok then
+    return km
   end
-  -- ignore <Nop> mappings
-  if Util.is_nop(km.rhs) then
-    return false
-  end
-  -- ignore which-key triggers
-  if km.desc and km.desc:find("which-key-trigger", 1, true) then
-    return false
-  end
-  return true
+  -- A buffer under textlock may be inaccessible. Leave its mapping untouched.
+  Util.debug("Trigger lookup failed", km)
 end
 
 ---@param trigger wk.Trigger
 function M.add(trigger)
-  if M.is_mapped(trigger) then
+  local km = lookup(trigger)
+  if not km or (next(km) and (km.buffer ~= 0 or not Util.is_nop(km.rhs))) then
     return
   end
-  vim.keymap.set(trigger.mode, trigger.keys, function()
-    require("which-key.state").start({
-      keys = trigger.keys,
-    })
-  end, {
+  trigger.callback = function()
+    require("which-key.state").start({ keys = trigger.keys })
+  end
+  vim.keymap.set(trigger.mode, trigger.keys, trigger.callback, {
     buf = trigger.buf,
     nowait = true,
     desc = "which-key-trigger" .. (trigger.plugin and " " .. trigger.plugin or ""),
   })
+  callbacks[trigger.callback] = true
   M._triggers[M.id(trigger)] = trigger
+  return true
 end
 
 ---@param trigger wk.Trigger
 function M.del(trigger)
-  M._triggers[M.id(trigger)] = nil
-  if not vim.api.nvim_buf_is_valid(trigger.buf) then
+  local id = M.id(trigger)
+  local installed = M._triggers[id]
+  if not installed then
     return
   end
-  -- A user or plugin may have replaced our trigger since it was installed.
-  if M.is_mapped(trigger) then
+  local km = lookup(installed)
+  if not km and vim.api.nvim_buf_is_valid(installed.buf) then
     return
   end
-  pcall(vim.keymap.del, trigger.mode, trigger.keys, { buf = trigger.buf })
+  if km and km.callback == installed.callback then
+    vim.keymap.del(installed.mode, installed.keys, { buf = installed.buf })
+  end
+  callbacks[installed.callback] = nil
+  M._triggers[id] = nil
 end
 
 ---@param trigger wk.Trigger
@@ -72,7 +78,19 @@ end
 
 ---@param trigger wk.Trigger
 function M.has(trigger)
-  return M._triggers[M.id(trigger)] ~= nil
+  local id = M.id(trigger)
+  local installed = M._triggers[id]
+  if not installed then
+    return false
+  end
+  local current = lookup(installed)
+  if current and current.callback ~= installed.callback then
+    -- The prefix was removed or replaced outside WhichKey since the last refresh.
+    callbacks[installed.callback] = nil
+    M._triggers[id] = nil
+    return false
+  end
+  return true
 end
 
 --- Reconcile the installed buffer-local keymaps with one mode's desired
@@ -102,9 +120,8 @@ function M.update(mode, triggers)
     }
     local id = M.id(trigger)
     keep[id] = true
-    if not M.has(trigger) then
+    if not M.has(trigger) and M.add(trigger) then
       adds[#adds + 1] = trigger.keys
-      M.add(trigger)
     end
   end
   for id, trigger in pairs(M._triggers) do
@@ -123,7 +140,7 @@ end
 
 ---@param mode wk.Mode
 function M.attach(mode)
-  if M.suspended[mode] then
+  if M.suspended[mode] or not mode.buf:valid() or require("which-key.buf").disabled(mode.buf.buf) then
     return
   end
   M.update(mode)

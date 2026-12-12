@@ -27,7 +27,7 @@ end
 function M:has_nowait_ancestor()
   local node = self
   while node do
-    if node.keymap and node.keymap.nowait then
+    if Util.nowait(node.keymap) then
       return true
     end
     node = node.parent

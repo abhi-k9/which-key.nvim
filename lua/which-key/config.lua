@@ -109,7 +109,7 @@ function M.ensure_loaded()
 
   -- setup colors and start which-key
   require("which-key.colors").setup()
-  require("which-key.state").setup()
+  require("which-key.events").setup(require("which-key.state"))
 
   M.loaded = true
 end

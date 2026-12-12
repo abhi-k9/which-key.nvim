@@ -21,174 +21,13 @@ M.recursion = 0
 M.recursion_timer = uv.new_timer()
 M.redraw_timer = uv.new_timer()
 
----@return boolean safe, string? reason
-function M.safe(mode_change)
-  local old, _new = unpack(vim.split(mode_change, ":", { plain = true }))
-  if old == "c" then
-    return false, "command-mode"
-  elseif Util.in_macro() then
-    return false, "macro"
-  elseif mode_change:lower() == "v:v" then
-    return false, "visual-block"
-  end
-  local pending = vim.fn.getcharstr(1)
-  if pending ~= "" then
-    return false, "pending " .. ("%q"):format(vim.fn.strtrans(pending))
-  end
-  return true
-end
-
-function M.setup()
-  local group = vim.api.nvim_create_augroup("wk", { clear = true })
-
-  if Config.debug then
-    vim.on_key(function(_raw, key)
-      if key and #key > 0 then
-        key = vim.fn.keytrans(key)
-        if not key:find("ScrollWheel") and not key:find("Mouse") then
-          Util.debug("on_key", key)
-        end
-      end
-    end)
-  end
-
-  vim.api.nvim_create_autocmd({ "RecordingEnter", "RecordingLeave" }, {
-    group = group,
-    callback = function(ev)
-      Util.debug(ev.event)
-      if ev.event == "RecordingEnter" then
-        Buf.clear({ buf = ev.buf })
-        M.stop()
-      end
-    end,
-  })
-
-  local hide = uv.new_timer()
-  vim.api.nvim_create_autocmd({ "FocusLost", "FocusGained" }, {
-    group = group,
-    callback = function(ev)
-      if ev.event == "FocusGained" then
-        hide:stop()
-      elseif M.state then
-        -- A new session can open during the grace period. Escape belongs only to this one.
-        local state = M.state
-        hide:start(5000, 0, function()
-          if M.state == state then
-            vim.api.nvim_input("<esc>")
-          end
-        end)
-      end
-    end,
-  })
-
-  local function defer()
-    local mode = vim.api.nvim_get_mode().mode
-    local mode_keys = Util.keys(mode)
-    local ctx = {
-      operator = mode:find("o") and vim.v.operator or nil,
-      mode = mode_keys[1],
-    }
-    return Config.defer(ctx)
-  end
-
-  local cooldown = Util.cooldown()
-  -- this prevents restarting which-key in the same tick
-  vim.api.nvim_create_autocmd("ModeChanged", {
-    group = group,
-    callback = function(ev)
-      Util.trace("ModeChanged(" .. ev.match .. ")")
-      local mode = Buf.get()
-
-      if cooldown() then
-        Util.debug("cooldown")
-        Util.trace()
-        return
-      end
-
-      local safe, reason = M.safe(ev.match)
-      Util.debug(safe and "Safe(true)" or ("Unsafe(" .. reason .. ")"))
-      if not safe then
-        if mode then
-          Triggers.suspend(mode)
-        end
-        -- dont start when recording or when chars are pending
-        cooldown(true) -- cooldown till next tick
-        M.stop()
-      elseif mode and Util.xo() then
-        if Config.triggers.modes[mode.mode] and not M.state then
-          M.start({ defer = defer() })
-        end
-      elseif not ev.match:find("c") then
-        M.stop()
-      end
-      Util.trace()
-    end,
-  })
-
-  vim.api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
-    group = group,
-    callback = function(ev)
-      Util.trace(ev.event .. "(" .. ev.buf .. ")")
-      Buf.clear({ buf = ev.buf })
-      Util.trace()
-    end,
-  })
-
-  vim.api.nvim_create_autocmd({ "BufReadPost", "BufNew" }, {
-    group = group,
-    callback = function(ev)
-      Util.trace(ev.event .. "(" .. ev.buf .. ")")
-      Buf.clear({ buf = ev.buf })
-      Util.trace()
-    end,
-  })
-
-  vim.api.nvim_create_autocmd("BufWipeout", {
-    group = group,
-    callback = function(ev)
-      if Buf.bufs[ev.buf] or Config.local_mappings[ev.buf] then
-        -- A rename also fires BufWipeout, but the same buffer survives.
-        vim.schedule(function()
-          if not vim.api.nvim_buf_is_valid(ev.buf) then
-            Buf.evict(ev.buf)
-            Triggers.cleanup()
-          end
-        end)
-      end
-    end,
-  })
-
-  local current_buf = vim.api.nvim_get_current_buf()
-  vim.api.nvim_create_autocmd({ "BufEnter" }, {
-    group = group,
-    callback = function(ev)
-      current_buf = ev.buf ---@type number
-      Util.trace(ev.event .. "(" .. ev.buf .. ")")
-      Buf.get()
-      Util.trace()
-    end,
-  })
-
-  -- HACK: ModeChanged does not always trigger, so we need to manually
-  -- check for mode changes. This seems to be due to the usage of `:norm` in autocmds.
-  -- See https://github.com/folke/which-key.nvim/issues/787
-  local timer = uv.new_timer()
-  timer:start(0, 50, function()
-    local mode = Util.mapmode()
-    -- check if the mode exists for the current buffer
-    if Buf.bufs[current_buf] and Buf.bufs[current_buf].modes[mode] then
-      return
-    end
-    vim.schedule(Buf.get)
-  end)
-end
-
 function M.stop()
   if M.state == nil then
     return
   end
   Util.debug("state:stop")
   M.state = nil
+  M.redraw_timer:stop()
   vim.schedule(function()
     if not M.state then
       require("which-key.view").hide()
@@ -213,7 +52,7 @@ function M.check(state, key)
     if not has_children and node:is_proxy() and not node.keymap then
       return
     end
-    local is_nowait = node.keymap and (node.keymap.nowait == 1 or not timedout)
+    local is_nowait = node.keymap and (Util.nowait(node.keymap) or not timedout)
     local is_action = node.action ~= nil
     if has_children and not is_nowait and not is_action then
       Util.debug("continue", node.keys, tostring(state.mode), node.plugin)
@@ -285,6 +124,9 @@ function M.step(state)
     Util.debug("nok", char)
     return nil, true
   end
+  if M.state ~= state then
+    return nil, true
+  end
   local key = vim.fn.keytrans(char)
   Util.debug("got", key)
 
@@ -296,7 +138,7 @@ function M.step(state)
 end
 
 ---@param opts? wk.Filter
-function M.start(opts)
+local function start(opts)
   Util.trace("State(start)", function()
     local mode = opts and opts.mode or Util.mapmode()
     local buf = opts and opts.buf or 0
@@ -304,10 +146,8 @@ function M.start(opts)
     return { "Mode(" .. mode .. ":" .. buf .. ") Node(" .. keys .. ")", opts }
   end)
 
-  opts = opts or {}
-  opts.update = true
-  local mode = Buf.get(opts)
-  opts.update = nil
+  opts = vim.tbl_extend("force", {}, opts or {})
+  local mode = Buf.get(vim.tbl_extend("force", opts, { update = true }))
   if not mode then
     Util.debug("no mode")
     Util.trace()
@@ -365,7 +205,7 @@ function M.start(opts)
 
   -- Reading a key can run scheduled callbacks. A stop during step() clears
   -- M.state, so check again before advancing to the next prefix.
-  while M.state do
+  while M.state == state do
     mode = Buf.get(opts)
     if not mode or mode.mode ~= mapmode then
       break
@@ -374,7 +214,7 @@ function M.start(opts)
       View.update(opts)
     end
     local child, _exit = M.step(M.state)
-    if child and M.state then
+    if child and M.state == state then
       M.state.node = child
       M.state.show = true
     else
@@ -384,6 +224,10 @@ function M.start(opts)
   end
   M.redraw_timer:stop()
 
+  if M.state ~= state then
+    Util.trace()
+    return true
+  end
   if opts.loop and not exit then
     -- NOTE: flush pending keys to prevent a trigger loop
     vim.api.nvim_feedkeys("", "x", false)
@@ -396,6 +240,19 @@ function M.start(opts)
   end
   Util.trace()
   return true
+end
+
+-- User actions, expansion and rendering can all throw. Unwind the session
+-- before propagating the original traceback to the invoking keymap.
+function M.start(opts)
+  local ok, result = xpcall(start, debug.traceback, opts)
+  if not ok then
+    M.stop()
+    require("which-key.view").hide()
+    Util.trace()
+    error(result, 0)
+  end
+  return result
 end
 
 function M.update()
