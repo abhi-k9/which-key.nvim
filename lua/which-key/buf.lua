@@ -134,9 +134,12 @@ function Mode:update()
   end
 
   -- Overlay WhichKey descriptions and groups on the same nodes as their Neovim keymaps.
-  for _, m in ipairs(Config.mappings) do
-    if self:has(m) then
-      self.tree:add(m, true)
+  -- Local descriptions have the same precedence as local keymaps.
+  for _, list in ipairs({ Config.mappings, Config.local_mappings[self.buf.buf] }) do
+    for _, m in ipairs(list) do
+      if self:has(m) then
+        self.tree:add(m, true)
+      end
     end
   end
 
@@ -216,7 +219,7 @@ function M.get(opts)
   local buf = resolve_buf(opts.buf)
 
   if not vim.api.nvim_buf_is_valid(buf) then
-    M.bufs[buf] = nil
+    M.evict(buf)
     return
   end
 
@@ -238,10 +241,36 @@ function M.get(opts)
   return M.bufs[buf]:get(opts)
 end
 
+-- An add() batch can affect global modes, local modes, or both. Leave unrelated
+-- trees and their installed triggers intact, even in other modes of the same buffer.
+---@param affected table<number,table<string,boolean>>
+function M.invalidate(affected)
+  local function matches(modes, mode)
+    return modes and (modes[mode] or (modes.v and (mode == "x" or mode == "s")))
+  end
+  for buf, entry in pairs(M.bufs) do
+    for mode in pairs(entry.modes) do
+      if matches(affected[0], mode) or matches(affected[buf], mode) then
+        entry:clear({ mode = mode })
+      end
+    end
+  end
+end
+
+function M.evict(buf)
+  M.bufs[buf] = nil
+  Config.local_mappings[buf] = nil
+end
+
 function M.cleanup()
+  for buf in pairs(Config.local_mappings) do
+    if not vim.api.nvim_buf_is_valid(buf) then
+      M.evict(buf)
+    end
+  end
   for buf, _ in pairs(M.bufs) do
     if not vim.api.nvim_buf_is_valid(buf) then
-      M.bufs[buf] = nil
+      M.evict(buf)
     end
   end
 end
@@ -252,7 +281,7 @@ function M.clear(opts)
   if not opts.buf then
     M.cleanup()
   elseif not vim.api.nvim_buf_is_valid(opts.buf) then
-    M.bufs[opts.buf] = nil
+    M.evict(opts.buf)
     return
   end
   ---@type number[]

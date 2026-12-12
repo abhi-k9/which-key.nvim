@@ -8,8 +8,11 @@ local defaults = require("which-key.defaults")
 
 M.loaded = false
 
----@type wk.Keymap[]
+---@type wk.Mapping[]
 M.mappings = {}
+---@type table<number, wk.Mapping[]>
+M.local_mappings = {}
+local sequence = 0
 
 ---@type wk.Opts
 M.options = nil
@@ -156,13 +159,24 @@ end
 function M.add(mappings, opts)
   opts = vim.tbl_extend("force", { create = true }, opts or {})
   local Mappings = require("which-key.mappings")
+  local affected = {}
   for _, km in ipairs(Mappings.parse(mappings, opts)) do
-    table.insert(M.mappings, km)
-    km.idx = #M.mappings
+    local buf = km.buffer or 0
+    local list = M.mappings
+    if buf ~= 0 then
+      M.local_mappings[buf] = M.local_mappings[buf] or {}
+      list = M.local_mappings[buf]
+    end
+    sequence = sequence + 1
+    km.idx = sequence
+    list[#list + 1] = km
+    if M.loaded then
+      affected[buf] = affected[buf] or {}
+      affected[buf][km.mode] = true
+    end
   end
-  if M.loaded then
-    -- Existing trees include the previous spec. Rebuild each buffer/mode on its next lookup.
-    require("which-key.buf").clear()
+  if next(affected) then
+    require("which-key.buf").invalidate(affected)
   end
 end
 

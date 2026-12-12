@@ -145,11 +145,12 @@ function M.setup()
   vim.api.nvim_create_autocmd("BufWipeout", {
     group = group,
     callback = function(ev)
-      if Buf.bufs[ev.buf] then
+      if Buf.bufs[ev.buf] or Config.local_mappings[ev.buf] then
         -- A rename also fires BufWipeout, but the same buffer survives.
         vim.schedule(function()
           if not vim.api.nvim_buf_is_valid(ev.buf) then
-            Buf.bufs[ev.buf] = nil
+            Buf.evict(ev.buf)
+            Triggers.cleanup()
           end
         end)
       end
