@@ -133,3 +133,34 @@ describe("buffer-local specs", function()
     assert.same({ "current", "override" }, in_current)
   end)
 end)
+
+describe("reusable mapping specs", function()
+  it("preserves nested specs, options and legacy prefixes across parses", function()
+    for _, spec in ipairs({
+      { mode = "nx", buf = 0, { "a", group = "group" }, { "ab", "rhs", desc = "desc" } },
+      { version = 1, a = { name = "group", b = { "rhs", "desc" } } },
+    }) do
+      local original = vim.deepcopy(spec)
+      local opts = { notify = false }
+      local mappings = Mappings.parse(spec, opts)
+      assert(#mappings > 0)
+      assert.same(original, spec)
+      assert.same({ notify = false }, opts)
+      assert.same(mappings, Mappings.parse(spec, opts))
+    end
+  end)
+
+  it("keeps diagnostics local during nested parses", function()
+    Mappings.parse({
+      {
+        "a",
+        cond = function()
+          Mappings.parse({ "x", invalid = true })
+          return true
+        end,
+      },
+      { "b", invalid = true },
+    }, { notify = false })
+    assert.equal(1, #Mappings.notifs)
+  end)
+end)

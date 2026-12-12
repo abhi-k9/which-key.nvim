@@ -16,7 +16,9 @@ M.notifs = {} ---@type {msg:string, level:number, spec?:wk.Spec}[]
 ---@field create? boolean
 ---@field notify? boolean
 
-M.notify = true
+-- Each parse has its own diagnostics policy. A condition may start another parse.
+local Parser = {}
+Parser.__index = Parser
 
 ---@type table<string, wk.Field>
 M.fields = {
@@ -57,21 +59,21 @@ M.fields = {
 
 ---@param msg string
 ---@param spec? wk.Spec
-function M.error(msg, spec)
-  M.log(msg, vim.log.levels.ERROR, spec)
+function Parser:error(msg, spec)
+  self:log(msg, vim.log.levels.ERROR, spec)
 end
 
 ---@param msg string
 ---@param spec? wk.Spec
-function M.warn(msg, spec)
-  M.log(msg, vim.log.levels.WARN, spec)
+function Parser:warn(msg, spec)
+  self:log(msg, vim.log.levels.WARN, spec)
 end
 
 ---@param msg string
 ---@param level number
 ---@param spec? wk.Spec
-function M.log(msg, level, spec)
-  if not M.notify then
+function Parser:log(msg, level, spec)
+  if not self.notify then
     return
   end
   M.notifs[#M.notifs + 1] = { msg = msg, level = level, spec = spec }
@@ -86,7 +88,7 @@ end
 ---@param spec wk.Spec
 ---@param field string|number
 ---@param types string|string[]
-function M.expect(spec, field, types)
+function Parser:expect(spec, field, types)
   types = type(types) == "string" and { types } or types
   local ok = false
   for _, t in ipairs(types) do
@@ -96,7 +98,7 @@ function M.expect(spec, field, types)
     end
   end
   if not ok then
-    M.error("Expected `" .. field .. "` to be " .. table.concat(types, ", "), spec)
+    self:error("Expected `" .. field .. "` to be " .. table.concat(types, ", "), spec)
   end
   return ok
 end
@@ -104,16 +106,17 @@ end
 ---@param spec wk.Spec
 ---@param ret? wk.Mapping[]
 ---@param opts? wk.Parse
-function M._parse(spec, ret, opts)
+function Parser:_parse(spec, ret, opts)
   opts = opts or {}
-  opts.version = opts.version or M.VERSION
+  -- Copy only the container. Children are copied before inheriting fields below.
+  spec = type(spec) == "string" and { desc = spec } or vim.tbl_extend("force", {}, spec)
   if spec.version then
-    opts.version = spec.version
+    opts = vim.tbl_extend("force", opts, { version = spec.version })
     spec.version = nil
   end
 
   if ret == nil and opts.version ~= M.VERSION then
-    M.warn(
+    self:warn(
       "You're using an old version of the which-key spec.\n"
         .. "Your mappings will work, but it's recommended to update them to the new version.\n"
         .. "Please check the docs and suggested spec below for more info.\nMappings",
@@ -123,7 +126,6 @@ function M._parse(spec, ret, opts)
 
   ret = ret or {}
 
-  spec = type(spec) == "string" and { desc = spec } or spec
   -- Tree nodes use the same buffer field as nvim_get_keymap() results.
   if opts.version == M.VERSION and spec.buf ~= nil then
     spec.buffer = spec.buf
@@ -140,7 +142,7 @@ function M._parse(spec, ret, opts)
 
   table.sort(keys, function(a, b)
     local ta, tb = type(a), type(b)
-    if type(a) == type(b) then
+    if ta == tb then
       return a < b
     end
     return ta < tb
@@ -161,18 +163,12 @@ function M._parse(spec, ret, opts)
       mapping[k] = v
     elseif type(k) == "string" then
       if opts.version == 1 then
-        if M.expect(spec, k, { "string", "table" }) then
-          if type(v) == "string" then
-            table.insert(children, { prefix = (spec.prefix or "") .. k, desc = v })
-          elseif type(v) == "table" then
-            v.prefix = (spec.prefix or "") .. k
-            table.insert(children, v)
-          end
-        end
+        require("which-key.legacy").child(self, spec, k, children)
       else
-        M.error("Invalid field `" .. k .. "`", spec)
+        self:error("Invalid field `" .. k .. "`", spec)
       end
     elseif type(k) == "number" and type(v) == "table" then
+      v = vim.tbl_extend("force", {}, v)
       if opts.version == 1 then
         v.prefix = spec.prefix or ""
       end
@@ -187,42 +183,22 @@ function M._parse(spec, ret, opts)
   -- from the enclosing prefix and use { rhs, description } for a binding.
   if opts.version == M.VERSION then
     if count == 1 then
-      if M.expect(spec, 1, "string") then
+      if self:expect(spec, 1, "string") then
         mapping.lhs = spec[1] --[[@as string]]
       end
     elseif count == 2 then
-      if M.expect(spec, 1, "string") and M.expect(spec, 2, { "string", "function" }) then
+      if self:expect(spec, 1, "string") and self:expect(spec, 2, { "string", "function" }) then
         mapping.lhs = spec[1] --[[@as string]]
         mapping.rhs = spec[2] --[[@as string]]
       end
     elseif count > 2 then
-      M.error("expected 1 or 2 elements, got " .. count, spec)
+      self:error("expected 1 or 2 elements, got " .. count, spec)
     end
   elseif opts.version == 1 then
-    if mapping.expr and mapping.replace_keycodes == nil then
-      mapping.replace_keycodes = false
-    end
-    if count == 1 then
-      if M.expect(spec, 1, "string") then
-        if mapping.desc then
-          M.warn("overwriting desc", spec)
-        end
-        mapping.desc = spec[1] --[[@as string]]
-      end
-    elseif count == 2 then
-      if M.expect(spec, 1, { "string", "function" }) and M.expect(spec, 2, "string") then
-        if mapping.desc then
-          M.warn("overwriting desc", spec)
-        end
-        mapping.rhs = spec[1] --[[@as string]]
-        mapping.desc = spec[2] --[[@as string]]
-      end
-    elseif count > 2 then
-      M.error("expected 1 or 2 elements, got " .. count, spec)
-    end
+    require("which-key.legacy").binding(self, spec, mapping)
   end
 
-  M.add(mapping, ret, opts)
+  self:add(mapping, ret, opts)
 
   -- A parent can supply defaults even when it has no lhs of its own.
   for _, child in ipairs(children) do
@@ -231,7 +207,7 @@ function M._parse(spec, ret, opts)
         child[k] = v
       end
     end
-    M._parse(child, ret, opts)
+    self:_parse(child, ret, opts)
   end
 
   return ret
@@ -240,7 +216,7 @@ end
 ---@param mapping wk.Spec
 ---@param opts? wk.Parse
 ---@param ret wk.Mapping[]
-function M.add(mapping, ret, opts)
+function Parser:add(mapping, ret, opts)
   opts = opts or {}
   if mapping.cond == false or ((type(mapping.cond) == "function") and not mapping.cond()) then
     return
@@ -283,7 +259,7 @@ function M.add(mapping, ret, opts)
     modes = type(modes) == "string" and vim.split(modes, "") or modes --[[@as string[] ]]
     for _, mode in ipairs(modes) do
       if mode ~= "v" and mode ~= Util.mapmode(mode) then
-        M.warn("Invalid mode `" .. mode .. "`", mapping)
+        self:warn("Invalid mode `" .. mode .. "`", mapping)
       end
       local m = vim.deepcopy(mapping)
       m.mode = mode
@@ -300,8 +276,9 @@ function M.create(mapping)
   local valid = { "remap", "silent", "nowait", "expr", "unique", "script", "desc", "replace_keycodes" }
   local opts = { buf = mapping.buffer or nil } ---@type vim.keymap.set.Opts
   for _, k in ipairs(valid) do
-    if mapping[k] ~= nil then
-      opts[k] = mapping[k]
+    local value = mapping[k]
+    if value ~= nil then
+      opts[k] = value
     end
   end
   vim.keymap.set(mapping.mode, mapping.lhs, mapping.rhs, opts)
@@ -310,10 +287,9 @@ end
 ---@param spec wk.Spec
 ---@param opts? wk.Parse
 function M.parse(spec, opts)
-  opts = opts or {}
-  M.notify = opts.notify ~= false
-  local ret = M._parse(spec, nil, opts)
-  M.notify = true
+  opts = vim.tbl_extend("force", { version = M.VERSION }, opts or {})
+  local parser = setmetatable({ notify = opts.notify ~= false }, Parser)
+  local ret = parser:_parse(spec, nil, opts)
   -- Registration opts into installing keymaps. Trigger specs and dynamic
   -- pickers use this same parser just to obtain the normalized entries.
   for _, m in ipairs(ret) do
