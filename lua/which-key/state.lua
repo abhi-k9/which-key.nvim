@@ -11,6 +11,7 @@ local M = {}
 ---@field mode wk.Mode
 ---@field node wk.Node
 ---@field filter wk.Filter
+---@field snapshot wk.Snapshot
 ---@field started number
 ---@field show boolean
 
@@ -200,7 +201,7 @@ end
 ---@return wk.Node? node
 function M.check(state, key)
   local View = require("which-key.view")
-  local node = key == nil and state.node or (key and state.node:find(key, { expand = true }))
+  local node = key == nil and state.node or (key and state.node:find(key, { expand = true, snapshot = state.snapshot }))
 
   local delta = uv.hrtime() / 1e6 - state.started
   local timedout = vim.o.timeout and delta > vim.o.timeoutlen
@@ -208,7 +209,10 @@ function M.check(state, key)
   if node then
     -- NOTE: a node can be both a keymap and a group
     -- when it's both, we honor timeoutlen and nowait to decide what to do
-    local has_children = node:count() > 0
+    local has_children = node:count(state.snapshot) > 0
+    if not has_children and node:is_proxy() and not node.keymap then
+      return
+    end
     local is_nowait = node.keymap and (node.keymap.nowait == 1 or not timedout)
     local is_action = node.action ~= nil
     if has_children and not is_nowait and not is_action then
@@ -309,7 +313,8 @@ function M.start(opts)
     Util.trace()
     return false
   end
-  local node = mode.tree:find(opts.keys or {}, { expand = true })
+  local snapshot = {}
+  local node = mode.tree:find(opts.keys or {}, { expand = true, snapshot = snapshot })
   if not node then
     Util.debug("no node")
     Util.trace()
@@ -340,6 +345,7 @@ function M.start(opts)
     mode = mode,
     node = node,
     filter = opts,
+    snapshot = snapshot,
     started = uv.hrtime() / 1e6 - (opts.waited or 0),
     show = opts.defer ~= true,
   }
@@ -397,7 +403,7 @@ function M.update()
     return
   end
   local mode = Buf.get()
-  if not mode or mode.mode ~= M.state.mode.mode then
+  if mode ~= M.state.mode or next(M.state.snapshot) then
     return
   end
   -- A buffer refresh replaces the tree and its nodes. Recover the active

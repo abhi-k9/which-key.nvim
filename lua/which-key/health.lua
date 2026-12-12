@@ -83,6 +83,7 @@ function M.check()
   ---@type table<string, boolean>
   local reported = {}
   local duplicates = {}
+  local proxy_errors = {}
 
   local mapmodes = vim.split("nixsotc", "")
 
@@ -102,6 +103,12 @@ function M.check()
           duplicates[id .. scope] = { scope = scope, entries = entries }
         end
         mode.tree:walk(function(node)
+          if node:is_proxy() then
+            local err = require("which-key.expand").proxy_error(node)
+            if err then
+              proxy_errors[err] = true
+            end
+          end
           local km = node.keymap
           if not km or Util.is_nop(km.rhs) or node.keys:sub(1, 6) == "<Plug>" then
             return
@@ -155,6 +162,10 @@ function M.check()
     )
   else
     vim.health.ok("No overlapping keymaps found")
+  end
+
+  for err in pairs(proxy_errors) do
+    vim.health.error(err)
   end
 
   vim.health.start("Checking for duplicate mappings")

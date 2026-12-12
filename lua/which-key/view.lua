@@ -261,10 +261,10 @@ function M.expand(root, node, expand, filter, ret)
     return ret
   end
   if not node:is_plugin() and expand(node) then
-    if node.keymap then
+    if node.keymap or node.action then
       ret[#ret + 1] = M.item(node, { group = false, parent = root })
     end
-    for _, child in ipairs(node:children()) do
+    for _, child in ipairs(node:children(State.state.snapshot)) do
       M.expand(root, child, expand, filter, ret)
     end
   else
@@ -282,7 +282,7 @@ function M.show()
   local text = Text.new()
 
   ---@type wk.Node[]
-  local children = state.node:children()
+  local children = state.node:children(state.snapshot)
 
   if state.filter.global == false and state.filter.expand == nil then
     state.filter.expand = true

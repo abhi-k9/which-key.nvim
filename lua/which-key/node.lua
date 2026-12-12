@@ -36,10 +36,9 @@ function M:has_nowait_ancestor()
 end
 
 function M:is_local()
-  if self.path[1] == Util.norm("<localleader>") then
-    return true
-  end
-  if self.buffer and self.buffer > 0 then
+  -- A leader is just a prefix. Its spelling cannot tell us the scope of a binding.
+  local binding = self.keymap or self.mapping
+  if binding and binding.buffer and binding.buffer > 0 then
     return true
   end
   for _, child in pairs(self._children) do
@@ -62,11 +61,11 @@ function M:__index(k)
   end
   for _, m in ipairs({ "mapping", "keymap" }) do
     local mm = rawget(self, m)
-    if k == m then
-      return mm
-    end
-    if mm and mm[k] ~= nil then
-      return mm[k]
+    if mm then
+      local value = mm[k]
+      if value ~= nil then
+        return value
+      end
     end
   end
 end
@@ -92,8 +91,8 @@ function M:inspect(depth)
   return table.concat(ret, "\n")
 end
 
-function M:count()
-  return not self:can_expand() and vim.tbl_count(self._children) or #self:children()
+function M:count(snapshot)
+  return vim.tbl_count(self:expand(snapshot))
 end
 
 function M:is_group()
@@ -112,74 +111,19 @@ function M:can_expand()
   return self.plugin or (self.mapping and (self.mapping.proxy or self.mapping.expand))
 end
 
+---@param snapshot? wk.Snapshot
 ---@return wk.Node[]
-function M:children()
-  return vim.tbl_values(self:expand())
+function M:children(snapshot)
+  return vim.tbl_values(self:expand(snapshot))
 end
 
+---@param snapshot? wk.Snapshot
 ---@return table<string, wk.Node>
-function M:expand()
+function M:expand(snapshot)
   if not self:can_expand() then
     return self._children
   end
-
-  ---@type table<string, wk.Node>
-  local ret = {}
-
-  -- plugin mappings
-  if self.plugin then
-    local plugin = require("which-key.plugins").plugins[self.plugin or ""]
-    assert(plugin, "plugin not found")
-    Util.debug(("Plugin(%q).expand"):format(self.plugin))
-
-    for i, item in ipairs(plugin.expand()) do
-      item.order = i
-      local child = M.new(self, item.key) --[[@as wk.Node.plugin.item]]
-      setmetatable(child, { __index = setmetatable(item, M) })
-      ret[item.key] = child
-    end
-  end
-
-  -- Borrow the target's nodes with their original key paths so selection
-  -- can replay the binding at the target prefix.
-  local proxy = self.mapping.proxy
-  if proxy then
-    local keys = Util.keys(proxy)
-    local root = self:root()
-    local node = root:find(keys, { expand = true })
-    if node then
-      for k, v in pairs(node:expand()) do
-        ret[k] = v
-      end
-    end
-  end
-
-  -- Build dynamic children on demand so pickers see the current buffers and windows.
-  local expand = self.mapping and self.mapping.expand
-  if expand then
-    local Tree = require("which-key.tree")
-    local tmp = Tree.new()
-    local mappings = require("which-key.mappings").parse(expand())
-    for _, mapping in ipairs(mappings) do
-      tmp:add(mapping, true)
-    end
-    for _, child in ipairs(tmp.root:children()) do
-      local action = child.mapping and child.mapping.rhs
-      if type(action) == "function" then
-        child.action = action
-      elseif type(action) == "string" then
-        Util.error("expand mappings only support functions as rhs:\n" .. vim.inspect(child.mapping))
-      end
-      ret[child.key] = child
-    end
-  end
-
-  -- Explicit children take precedence when a generated entry uses the same key.
-  for k, v in pairs(self._children) do
-    ret[k] = v
-  end
-
-  return ret
+  return require("which-key.expand").resolve(self, snapshot or {})
 end
 
 function M:root()
@@ -191,7 +135,7 @@ function M:root()
 end
 
 ---@param path string[]|string
----@param opts? { create?: boolean, expand?: boolean }
+---@param opts? { create?: boolean, expand?: boolean, snapshot?: wk.Snapshot }
 ---@return wk.Node?
 function M:find(path, opts)
   path = (type(path) == "string" and { path } or path) --[[@as string[] ]]
@@ -200,7 +144,7 @@ function M:find(path, opts)
   for _, key in ipairs(path) do
     local child ---@type wk.Node?
     if opts.expand then
-      child = node:expand()[key]
+      child = node:expand(opts.snapshot)[key]
     else
       child = node._children[key]
     end

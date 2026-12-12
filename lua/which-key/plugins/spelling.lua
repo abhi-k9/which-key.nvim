@@ -41,6 +41,9 @@ function M.expand()
   local keys = "1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
   for i, label in ipairs(suggestions) do
+    if i > #keys then
+      break
+    end
     local key = keys:sub(i, i)
 
     table.insert(items, {

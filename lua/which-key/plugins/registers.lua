@@ -1,5 +1,3 @@
-local Util = require("which-key.util")
-
 ---@diagnostic disable: missing-fields, inject-field
 ---@type wk.Plugin
 local M = {}
@@ -37,6 +35,19 @@ M.replace = {
   ["\r"] = "",
 }
 
+-- Truncate before keytrans and pattern processing. A saved register can hold
+-- an entire file. Back up from the first omitted byte to a UTF-8 boundary.
+local function preview(value)
+  if #value <= 512 then
+    return value
+  end
+  local cut = 513
+  while cut > 1 and value:byte(cut) >= 0x80 and value:byte(cut) < 0xC0 do
+    cut = cut - 1
+  end
+  return value:sub(1, cut - 1) .. "…"
+end
+
 function M.expand()
   local items = {} ---@type wk.Plugin.item[]
 
@@ -55,7 +66,7 @@ function M.expand()
       value = (ok and reg_value or "") --[[@as string]]
     end
     if value ~= "" then
-      value = vim.fn.keytrans(value) --[[@as string]]
+      value = vim.fn.keytrans(preview(value)) --[[@as string]]
       for k, v in pairs(M.replace) do
         value = value:gsub(k, v) --[[@as string]]
       end
