@@ -81,13 +81,15 @@ describe("popup selection", function()
         buf = buf,
         group = "errors",
         expand = function()
-          return { {
-            "x",
-            function()
-              error("picker error")
-            end,
-            desc = "error",
-          } }
+          return {
+            {
+              "x",
+              function()
+                error("picker error")
+              end,
+              desc = "error",
+            },
+          }
         end,
       },
     })

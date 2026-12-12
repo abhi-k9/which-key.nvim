@@ -96,15 +96,10 @@ end
 --- Reconcile the installed buffer-local keymaps with one mode's desired
 --- prefixes. Passing an empty list removes the triggers owned by that mode.
 ---@param mode wk.Mode
----@param triggers? wk.Trigger[]
+---@param triggers? wk.Node[]
 function M.update(mode, triggers)
   M.cleanup()
   if not mode.buf:valid() then
-    for _, trigger in pairs(M._triggers) do
-      if trigger.buf == mode.buf.buf then
-        M.del(trigger)
-      end
-    end
     return
   end
   local adds = {} ---@type string[]

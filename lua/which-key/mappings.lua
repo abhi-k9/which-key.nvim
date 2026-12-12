@@ -108,8 +108,10 @@ end
 ---@param opts? wk.Parse
 function Parser:_parse(spec, ret, opts)
   opts = opts or {}
-  -- Copy only the container. Children are copied before inheriting fields below.
-  spec = type(spec) == "string" and { desc = spec } or vim.tbl_extend("force", {}, spec)
+  -- Each child was already copied while collecting inherited fields.
+  if ret == nil then
+    spec = type(spec) == "string" and { desc = spec } or vim.tbl_extend("force", {}, spec)
+  end
   if spec.version then
     opts = vim.tbl_extend("force", opts, { version = spec.version })
     spec.version = nil

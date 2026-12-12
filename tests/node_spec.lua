@@ -28,10 +28,10 @@ describe("expanded nodes", function()
 
   it("detects direct, indirect and ancestor proxy cycles", function()
     local tree = Tree.new()
-    for lhs, target in pairs({ a = "a", b = "c", c = "b", de = "d" }) do
+    for lhs, target in pairs({ a = "a", b = "c", c = "b", de = "d", fx = "g", gy = "f" }) do
       tree:add({ mode = "n", lhs = lhs, proxy = target }, true)
     end
-    for _, lhs in ipairs({ "a", "b", "c", "de" }) do
+    for _, lhs in ipairs({ "a", "b", "c", "de", "fx", "gy" }) do
       assert.matches("Circular proxy", Expand.proxy_error(tree:find(lhs)))
     end
   end)

@@ -30,6 +30,14 @@ describe("built-in sources", function()
     error("missing visual selection")
   end)
 
+  it("falls back to native spelling on a blank line", function()
+    local previous = vim.api.nvim_get_current_line()
+    vim.api.nvim_set_current_line("")
+    local items = Spelling.expand()
+    vim.api.nvim_set_current_line(previous)
+    assert.same({}, items)
+  end)
+
   it("only assigns selectable, distinct shortcuts to spelling suggestions", function()
     local old = vim.fn.spellsuggest
     local line = vim.api.nvim_get_current_line()

@@ -7,27 +7,40 @@ local M = {}
 -- if a timer closes a buffer or a window while getcharstr() is waiting.
 ---@alias wk.Snapshot table<wk.Node, table<string, wk.Node>>
 
--- Health checks can follow static proxies without running user pickers. A
--- proxy pointing to one of its ancestors would include itself in the result.
+-- Follow static children as well as direct proxy chains. For example, "ax"
+-- borrowing "b" and "by" borrowing "a" creates a cycle through two groups.
+-- Health checks must never run pickers or inspect a user's registers.
 ---@param node wk.Node
 function M.proxy_error(node)
-  local seen = {}
+  local visiting, checked = {}, {}
   local root = node:root()
-  while node and node:is_proxy() do
-    if seen[node] then
-      return "Circular proxy at " .. node.keys
+  local function visit(current)
+    if visiting[current] then
+      return "Circular proxy at " .. current.keys
     end
-    seen[node] = true
-    local target = root:find(Util.keys(node.mapping.proxy))
-    local parent = node
-    while parent do
-      if parent == target then
-        return "Circular proxy from " .. node.keys .. " to " .. node.mapping.proxy
+    if checked[current] then
+      return
+    end
+    visiting[current] = true
+    if current:is_proxy() then
+      local target = root:find(Util.keys(current.mapping.proxy))
+      if target then
+        local err = visit(target)
+        if err then
+          return err
+        end
       end
-      parent = parent.parent
     end
-    node = target
+    for _, child in pairs(current._children) do
+      local err = visit(child)
+      if err then
+        return err
+      end
+    end
+    visiting[current] = nil
+    checked[current] = true
   end
+  return visit(node)
 end
 
 local function generated(node, entries)

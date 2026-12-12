@@ -13,6 +13,7 @@ function M.check()
     return
   end
 
+  Config.ensure_loaded()
   local Buf = require("which-key.buf")
   local Icons = require("which-key.icons")
   local Mappings = require("which-key.mappings")
@@ -77,6 +78,7 @@ function M.check()
   local found = false
 
   Buf.cleanup()
+  Buf.get()
 
   -- Global keymaps appear in multiple buffer trees. Report each overlapping
   -- mode/prefix once so the same warning doesn't fill the health report.
@@ -89,7 +91,7 @@ function M.check()
 
   for _, buf in pairs(Buf.bufs) do
     for _, mapmode in ipairs(mapmodes) do
-      local mode = buf:get({ mode = mapmode })
+      local mode = Buf.get({ buf = buf.buf, mode = mapmode })
       if mode then
         for id, entries in pairs(mode.tree.dups) do
           -- Global registrations are repeated in every buffer tree.
@@ -102,6 +104,8 @@ function M.check()
           end
           duplicates[id .. scope] = { scope = scope, entries = entries }
         end
+        -- The overlap walk prunes subtrees. Inspect proxies independently so a
+        -- shorter overlapping binding cannot hide a cycle in a deeper prefix.
         mode.tree:walk(function(node)
           if node:is_proxy() then
             local err = require("which-key.expand").proxy_error(node)
@@ -109,6 +113,8 @@ function M.check()
               proxy_errors[err] = true
             end
           end
+        end)
+        mode.tree:walk(function(node)
           local km = node.keymap
           if not km or Util.is_nop(km.rhs) or node.keys:sub(1, 6) == "<Plug>" then
             return
@@ -164,6 +170,9 @@ function M.check()
     vim.health.ok("No overlapping keymaps found")
   end
 
+  if next(proxy_errors) then
+    vim.health.start("Checking proxy mappings")
+  end
   for err in pairs(proxy_errors) do
     vim.health.error(err)
   end
