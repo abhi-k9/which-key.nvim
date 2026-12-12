@@ -1,7 +1,9 @@
 # 💥 Which Key
 
-**WhichKey** helps you remember your Neovim keymaps, by showing available keybindings
-in a popup as you type.
+**WhichKey** shows available Neovim keybindings in a popup as you type.
+
+This fork of [folke/which-key.nvim](https://github.com/folke/which-key.nvim)
+targets Neovim 0.12 and newer. See [NEWS.md](NEWS.md) for changes in this fork.
 
 ![image](https://github.com/user-attachments/assets/89277334-dcdc-4b0f-9fd4-02f27012f589)
 ![image](https://github.com/user-attachments/assets/f8d71a75-312e-4a42-add8-d153493b2633)
@@ -13,7 +15,7 @@ in a popup as you type.
 - ⌨️ **Modes**: works in normal, insert, visual, operator pending, terminal and command mode.
   Every mode can be enabled/disabled.
 - 🛠️ **Customizable Layouts**: choose from `classic`, `modern`, and `helix` presets or customize the window.
-- 🔄 **Flexible Sorting**: sort by `local`, `order`, `group`, `alphanum`, `mod`, `lower`, `icase`, `desc`, or `manual`.
+- 🔄 **Flexible Sorting**: sort by `local`, `order`, `group`, `alphanum`, `mod`, `natural`, `case`, `desc`, or `manual`.
 - 🎨 **Formatting**: customizable key labels and descriptions
 - 🖼️ **Icons**: integrates with [mini.icons](https://github.com/echasnovski/mini.icons) and [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons)
 - ⏱️ **Delay**: delay is independent of `timeoutlen`
@@ -104,7 +106,7 @@ local defaults = {
   -- show a warning when issues were detected with your mappings
   notify = true,
   -- Which-key automatically sets up triggers for your mappings.
-  -- But you can disable this and setup the triggers manually.
+  -- To select specific prefixes, replace the automatic trigger list.
   -- Check the docs for more info.
   ---@type wk.Spec
   triggers = {
@@ -118,13 +120,12 @@ local defaults = {
   end,
   plugins = {
     marks = true, -- shows a list of your marks on ' and `
-    registers = true, -- shows your registers on " in NORMAL or <C-r> in INSERT mode
-    -- the presets plugin, adds help for a bunch of default keybindings in Neovim
-    -- No actual key bindings are created
+    registers = true, -- " in Normal/Visual mode and <C-r> in Insert/Command-line mode
     spelling = {
       enabled = true, -- enabling this will show WhichKey when pressing z= to select spelling suggestions
       suggestions = 20, -- how many suggestions should be shown in the list?
     },
+    -- Add descriptions for built-in commands without binding them.
     presets = {
       operators = true, -- adds help for operators like d, y, ...
       motions = true, -- adds help for motions
@@ -139,7 +140,7 @@ local defaults = {
   win = {
     -- don't allow the popup to overlap with the cursor
     no_overlap = true,
-    -- width = 1,
+    -- width = 0.9, -- fraction of the editor width
     -- height = { min = 4, max = 25 },
     -- col = 0,
     -- row = math.huge,
@@ -171,6 +172,8 @@ local defaults = {
   --- * alphanum: alpha-numerical first
   --- * mod: special modifier keys last
   --- * manual: the order the mappings were added
+  --- * desc: sort by the displayed description
+  --- * natural: compare numbers in labels numerically
   --- * case: lower-case first
   sort = { "local", "order", "group", "alphanum", "mod" },
   ---@type number|fun(node: wk.Node):boolean?
@@ -183,7 +186,7 @@ local defaults = {
   replace = {
     key = {
       function(key)
-        return require("which-key.view").format(key)
+        return require("which-key.format").format(key)
       end,
       -- { "<Space>", "SPC" },
     },
@@ -200,7 +203,7 @@ local defaults = {
   },
   icons = {
     breadcrumb = "»", -- symbol used in the command line area that shows your active key combo
-    separator = "➜", -- symbol used between a key and it's label
+    separator = "➜", -- symbol used between a key and its label
     group = "+", -- symbol prepended to a group
     ellipsis = "…",
     -- set to false to disable all mapping icons,
@@ -253,7 +256,7 @@ local defaults = {
     ft = {},
     bt = {},
   },
-  debug = false, -- enable wk.log in the current directory
+  debug = false, -- log input to ./wk.log, which may include sensitive text
 }
 ```
 
@@ -280,7 +283,8 @@ plugin already handles.
 > you updated your existing mappings.
 
 Mappings can be added as part of the config `opts.spec`, or can be added later
-using `require("which-key").add()`.
+using `require("which-key").add()`. Parsing preserves the original spec, so
+a helper can reuse it in multiple buffers.
 `wk.add()` can be called multiple times from anywhere in your config files.
 
 A mapping has the following attributes:
@@ -299,8 +303,14 @@ A mapping has the following attributes:
   a buffer number. Existing specs can also use `buffer`.
 - any other option valid for `vim.keymap.set`. These are only used for creating mappings.
 
-When `desc`, `group`, or `icon` are functions, they are evaluated every time
-the popup is shown.
+When `desc`, `group`, or `icon` are functions, they are evaluated when the popup
+is drawn. Keep these callbacks inexpensive. Use `<lt>` in a key sequence for
+a literal less-than sign, for example `<leader><lt>x`.
+
+A buffer-local spec takes precedence over a global description for the same
+keys. Wiping the buffer releases its local specs. Renaming the buffer keeps
+them. The `show({ global = false })` filter uses binding scope even when
+`mapleader` and `maplocalleader` are identical.
 
 Use `expand` for groups whose entries depend on the current editor state. It
 returns a list of mappings with functions as their actions. The buffer picker
@@ -308,6 +318,13 @@ offers other listed buffers. The window picker offers other non-floating
 windows, including those in other tabs. Both sort by displayed buffer name and
 assign shortcuts in the order supplied. The default keys `0` through `9` show
 up to ten targets. A longer list of distinct keys gives access to more.
+
+Each dynamic group is evaluated once per popup session. Closing a displayed
+target leaves its shortcut inactive. Reopen the group to refresh the list.
+Multi-key entries such as `{ "ab", callback, desc = "Select" }` run the
+callback after both keys. Use functions for these actions. Normal static
+mappings can also use command strings. Avoid circular `proxy` chains.
+`:checkhealth which-key` reports cycles in registered prefixes.
 
 ```lua
 local wk = require("which-key")
@@ -422,6 +439,25 @@ When the **WhichKey** popup is open, you can use the following key bindings (the
 - `<c-d>` scroll down
 - `<c-u>` scroll up
 
+## Troubleshooting
+
+- **A prefix runs immediately.** Inspect it with `:verbose nmap <leader>f`.
+  For a prefix that is also a mapping, check `:set timeout? timeoutlen?`
+  and the mapping's `nowait` flag. The popup `delay` controls when choices
+  appear. Neovim's mapping timeout controls when an ambiguous binding runs.
+- **A trigger is missing.** Check both the prefix and its longer mappings
+  in the affected buffer. WhichKey preserves existing user bindings. Use
+  `:WhichKey n <leader>f` to browse the prefix directly.
+- **Only some buffers are affected.** Inspect `:setlocal filetype? buftype?`
+  and compare them with `disable.ft` and `disable.bt`. Changing either option
+  to a disabled value removes existing triggers from that buffer.
+- **Dynamic choices look stale.** Reopen the popup and check the table
+  returned by `expand`. Give each choice a distinct shortcut and a function.
+- **Collecting a bug report.** Run `:checkhealth which-key`. For an input
+  trace, set `debug = true` in `setup`, reproduce with non-sensitive text,
+  then disable logging. Review `./wk.log` and redact typed text, commands
+  and private paths before sharing any excerpt.
+
 ## 🐙 Hydra Mode
 
 Hydra mode is a special mode that keeps the popup open until you hit `<esc>`.
@@ -450,7 +486,9 @@ Shows a list of your buffer local and global marks when you hit \` or '
 
 ### Registers
 
-Shows a list of your buffer local and global registers when you hit " in _NORMAL_ mode, or `<c-r>` in _INSERT_ mode.
+Press `"` in Normal or Visual mode, or `<C-r>` in Insert or Command-line mode.
+The preview formats up to 512 bytes of each register, keeping UTF-8
+characters intact. Selecting a register uses its full contents.
 
 ![image](https://github.com/user-attachments/assets/d8077dcb-56fb-47b0-ad9e-1aba5db16950)
 
@@ -482,7 +520,7 @@ The table below shows all the highlight groups defined for **WhichKey** with the
 | **WhichKeyIconPurple** | ***Constant*** |  |
 | **WhichKeyIconRed** | ***DiagnosticError*** |  |
 | **WhichKeyIconYellow** | ***DiagnosticWarn*** |  |
-| **WhichKeyNormal** | ***NormalFloat*** | Normal in th which-key window |
+| **WhichKeyNormal** | ***NormalFloat*** | Normal text in the WhichKey window |
 | **WhichKeySeparator** | ***Comment*** | the separator between the key and its description |
 | **WhichKeyTitle** | ***FloatTitle*** | Title of the which-key window |
 | **WhichKeyValue** | ***Comment*** | values by plugins (like marks, registers, etc) |

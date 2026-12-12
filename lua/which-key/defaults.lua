@@ -20,7 +20,7 @@ local defaults = {
   -- show a warning when issues were detected with your mappings
   notify = true,
   -- Which-key automatically sets up triggers for your mappings.
-  -- But you can disable this and setup the triggers manually.
+  -- To select specific prefixes, replace the automatic trigger list.
   -- Check the docs for more info.
   ---@type wk.Spec
   triggers = {
@@ -34,13 +34,12 @@ local defaults = {
   end,
   plugins = {
     marks = true, -- shows a list of your marks on ' and `
-    registers = true, -- shows your registers on " in NORMAL or <C-r> in INSERT mode
-    -- the presets plugin, adds help for a bunch of default keybindings in Neovim
-    -- No actual key bindings are created
+    registers = true, -- " in Normal/Visual mode and <C-r> in Insert/Command-line mode
     spelling = {
       enabled = true, -- enabling this will show WhichKey when pressing z= to select spelling suggestions
       suggestions = 20, -- how many suggestions should be shown in the list?
     },
+    -- Add descriptions for built-in commands without binding them.
     presets = {
       operators = true, -- adds help for operators like d, y, ...
       motions = true, -- adds help for motions
@@ -55,7 +54,7 @@ local defaults = {
   win = {
     -- don't allow the popup to overlap with the cursor
     no_overlap = true,
-    -- width = 1,
+    -- width = 0.9, -- fraction of the editor width
     -- height = { min = 4, max = 25 },
     -- col = 0,
     -- row = math.huge,
@@ -87,6 +86,8 @@ local defaults = {
   --- * alphanum: alpha-numerical first
   --- * mod: special modifier keys last
   --- * manual: the order the mappings were added
+  --- * desc: sort by the displayed description
+  --- * natural: compare numbers in labels numerically
   --- * case: lower-case first
   sort = { "local", "order", "group", "alphanum", "mod" },
   ---@type number|fun(node: wk.Node):boolean?
@@ -99,7 +100,7 @@ local defaults = {
   replace = {
     key = {
       function(key)
-        return require("which-key.view").format(key)
+        return require("which-key.format").format(key)
       end,
       -- { "<Space>", "SPC" },
     },
@@ -116,7 +117,7 @@ local defaults = {
   },
   icons = {
     breadcrumb = "»", -- symbol used in the command line area that shows your active key combo
-    separator = "➜", -- symbol used between a key and it's label
+    separator = "➜", -- symbol used between a key and its label
     group = "+", -- symbol prepended to a group
     ellipsis = "…",
     -- set to false to disable all mapping icons,
@@ -169,7 +170,7 @@ local defaults = {
     ft = {},
     bt = {},
   },
-  debug = false, -- enable wk.log in the current directory
+  debug = false, -- log input to ./wk.log, which may include sensitive text
 }
 
 return defaults

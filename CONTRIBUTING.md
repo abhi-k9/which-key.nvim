@@ -31,25 +31,33 @@ The runtime modules below live in `lua/which-key/`.
 1. **Register the binding.** `init.lua` exposes `setup`, `add`, and `show`.
    Early calls to `add` queue their specs. When startup finishes, `config.lua`
    loads the built-ins, drains that queue, then applies `opts.spec`.
+   The Lua `show` function and `:WhichKey` can also finish setup immediately.
+   `defaults.lua` holds the options and `validate.lua` checks for old settings.
    `mappings.lua` turns the example into a Normal-mode entry and installs
-   its command with `vim.keymap.set`.
+   its command with `vim.keymap.set`. The deprecated `register` syntax is
+   handled by `legacy.lua`.
 2. **Find a prefix.** `buf.lua` combines global keymaps, buffer-local keymaps,
    and WhichKey specs in a tree for each buffer and mode. In `tree.lua` and
    `node.lua`, each edge is one keystroke. A node can have a binding, children,
    or both. `buf.lua` selects eligible prefixes and `triggers.lua` installs
-   the buffer-local maps that start a session.
+   the buffer-local maps that start a session. `events.lua` handles mode,
+   focus and buffer changes, including invalidating triggers.
 3. **Read the next key.** Both a trigger and `:WhichKey` reach `state.lua`.
    `start` finds the prefix, `step` reads input, and `check` decides whether
    to descend, navigate, or execute. For the example, `execute` suspends
    the triggers and feeds the sequence back to Neovim to run `:pwd`.
 4. **Draw the choices.** While the session waits for input, `view.lua` turns
-   child nodes into sorted rows. `layout.lua` fits them to the available screen
+   child nodes into rows. `format.lua` builds labels and breadcrumbs,
+   and `sort.lua` computes ranks once per row. `layout.lua` fits them to the available screen
    cells, `text.lua` writes text and highlights, and `win.lua` owns the popup's
    scratch buffer and floating window.
 
 For a new picker, see the buffer and window examples in `extras.lua`.
 Built-in sources such as marks and registers live in `plugins/`. A plugin
 registers its prefix during setup and supplies current items through `expand()`.
+The session passes its snapshot to `expand.lua` for counting, drawing and
+selection. Keep target validity checks inside actions because a displayed
+buffer or window can disappear before the user selects it.
 The keybinding descriptions in `plugins/presets.lua` and the window layouts in
 `presets.lua` have separate configuration options.
 
@@ -74,10 +82,39 @@ real Neovim instance. For changes to queued callbacks or window cleanup, see
 CI runs the suite on stable Neovim, 0.12.0, and 0.13.0. To reproduce a
 pinned job locally, put that version first on your PATH and run `./scripts/test`.
 
+For changes to key replay, run `./scripts/test tests/integration_spec.lua`.
+The tests drive the input loop, inspect the rendered buffer and verify which
+action ran. `tests/triggers_spec.lua` checks ownership and option changes.
+The focus-loss tests inject a timer so they can exercise stale callbacks
+without sleeping.
+
+## Regenerate documentation
+
+Edit the option comments in `lua/which-key/defaults.lua` and the highlight
+comments in `lua/which-key/colors.lua`. The config and colors blocks in
+`README.md` come from those files. Edit other README sections directly.
+After the first successful test run, run the following from the repository
+root with Pandoc installed and a checkout of
+[panvimdoc](https://github.com/kdheepak/panvimdoc) in `../panvimdoc`.
+
+```sh
+LAZY_OFFLINE=1 ./scripts/docs
+../panvimdoc/panvimdoc.sh --project-name which-key.nvim --input-file README.md \
+  --vim-version Neovim --description 'which-key.nvim docs' \
+  --no-date true --no-vim-version true --demojify true --treesitter true
+git diff -- README.md doc/which-key.nvim.txt
+```
+
+Include both generated files in the same change. CI checks the generated
+content with read-only permissions. Publishing a release is a separate
+maintainer decision.
+
 ## Inspect a missing binding
 
 In the buffer where the example is defined, run `:verbose nmap <leader>hi`
 to see which binding Neovim will execute and where it was set. Run
 `:checkhealth which-key` to inspect spec errors and conflicting prefixes.
 To trace trigger attachment and key replay, pass `{ debug = true }` to
-`setup` at startup and inspect `wk.log` in the working directory.
+`setup` at startup and inspect `wk.log` in the working directory. The trace can include typed
+text and commands. Disable it after reproducing the issue and redact
+sensitive input and paths before sharing any part of the log.
