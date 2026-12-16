@@ -26,9 +26,9 @@ local defaults = {
   triggers = {
     { "<auto>", mode = "nxso" },
   },
-  -- Start hidden and wait for a key to be pressed before showing the popup
-  -- Only used by enabled xo mapping modes.
-  ---@param ctx { mode: string, operator: string }
+  -- For Visual and Operator-pending triggers, wait for a prefix before showing hints.
+  -- ModeChanged handlers can finish before WhichKey reads a key either way.
+  ---@param ctx { mode: string, operator?: string }
   defer = function(ctx)
     return ctx.mode == "V" or ctx.mode == "<C-V>"
   end,

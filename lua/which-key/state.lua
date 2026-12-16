@@ -1,5 +1,6 @@
 local Buf = require("which-key.buf")
 local Config = require("which-key.config")
+local Events = require("which-key.events")
 local Triggers = require("which-key.triggers")
 local Util = require("which-key.util")
 
@@ -9,6 +10,7 @@ local M = {}
 
 ---@class wk.State
 ---@field mode wk.Mode
+---@field win number
 ---@field node wk.Node
 ---@field filter wk.Filter
 ---@field snapshot wk.Snapshot
@@ -22,6 +24,7 @@ M.recursion_timer = uv.new_timer()
 M.redraw_timer = uv.new_timer()
 
 function M.stop()
+  Events.cancel_pending()
   if M.state == nil then
     return
   end
@@ -103,6 +106,20 @@ function M.execute(state, key, node)
   vim.api.nvim_feedkeys(feed, "mit", false)
 end
 
+-- Interrupted reads and failed actions must not leave an operator waiting
+-- for the user's next motion. A replacement window owns its own input.
+local function cancel_command(state)
+  if
+    state
+    and state.mode:xo()
+    and vim.api.nvim_get_current_win() == state.win
+    and vim.api.nvim_get_current_buf() == state.mode.buf.buf
+    and Util.mapmode() == state.mode.mode
+  then
+    Util.exit()
+  end
+end
+
 function M.getchar()
   return pcall(vim.fn.getcharstr)
 end
@@ -120,11 +137,13 @@ function M.step(state)
   vim.schedule(function() end)
   Util.debug("getchar")
   local ok, char = M.getchar()
-  if not ok then
-    Util.debug("nok", char)
+  if M.state ~= state then
     return nil, true
   end
-  if M.state ~= state then
+  if not ok then
+    -- getcharstr consumes Ctrl-C before Neovim can cancel the command.
+    cancel_command(state)
+    Util.debug("nok", char)
     return nil, true
   end
   local key = vim.fn.keytrans(char)
@@ -183,6 +202,7 @@ local function start(opts)
 
   M.state = {
     mode = mode,
+    win = vim.api.nvim_get_current_win(),
     node = node,
     filter = opts,
     snapshot = snapshot,
@@ -245,8 +265,11 @@ end
 -- User actions, expansion and rendering can all throw. Unwind the session
 -- before propagating the original traceback to the invoking keymap.
 function M.start(opts)
+  -- Even a session that finishes immediately supersedes a scheduled mode trigger.
+  Events.cancel_pending()
   local ok, result = xpcall(start, debug.traceback, opts)
   if not ok then
+    cancel_command(M.state)
     M.stop()
     require("which-key.view").hide()
     Util.trace()

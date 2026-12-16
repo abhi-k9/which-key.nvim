@@ -39,6 +39,18 @@ function M.focus_handler(State, hide)
   end
 end
 
+local input_ns = vim.api.nvim_create_namespace("which-key.pending")
+local pending
+
+-- A key can already have been consumed by the time getcharstr(1) runs,
+-- even when the mode is unchanged (for example, a Visual motion).
+function M.cancel_pending()
+  if pending then
+    pending = nil
+    vim.on_key(nil, input_ns)
+  end
+end
+
 function M.setup(State)
   local group = vim.api.nvim_create_augroup("wk", { clear = true })
 
@@ -66,45 +78,87 @@ function M.setup(State)
     callback = M.focus_handler(State, uv.new_timer()),
   })
 
-  local function defer()
-    local mode = vim.api.nvim_get_mode().mode
-    local mode_keys = Util.keys(mode)
-    local ctx = {
-      operator = mode:find("o") and vim.v.operator or nil,
-      mode = mode_keys[1],
-    }
-    return Config.defer(ctx)
+  local cooldown = Util.cooldown()
+  local function safe(mode, match)
+    local ok, reason = M.safe(match)
+    Util.debug(ok and "Safe(true)" or ("Unsafe(" .. reason .. ")"))
+    if not ok then
+      if mode then
+        Triggers.suspend(mode)
+      end
+      -- Wait until recording or pending input has finished.
+      cooldown(true)
+      State.stop()
+    end
+    return ok
   end
 
-  local cooldown = Util.cooldown()
-  -- this prevents restarting which-key in the same tick
+  local function schedule_start(ev, mode)
+    local win = vim.api.nvim_get_current_win()
+    local raw = ev.match:match(":(.*)$")
+    if raw ~= vim.api.nvim_get_mode().mode then
+      return
+    end
+    local function take_request()
+      if pending ~= ev then
+        return false
+      end
+      M.cancel_pending()
+      return not State.state
+        and vim.api.nvim_get_current_win() == win
+        and vim.api.nvim_get_current_buf() == ev.buf
+        and vim.api.nvim_get_mode().mode == raw
+    end
+
+    pending = ev
+    vim.on_key(M.cancel_pending, input_ns)
+
+    -- Preserve the original defer context, even if a later handler changes modes.
+    local ok, defer = pcall(Config.defer, {
+      operator = mode.mode == "o" and vim.v.operator or nil,
+      mode = Util.keys(raw)[1],
+    })
+    if not ok then
+      if take_request() then
+        Util.exit()
+      end
+      return Util.error(defer)
+    end
+
+    -- getcharstr blocks the rest of ModeChanged. Let the other handlers
+    -- finish, then check that this transition still owns the input.
+    vim.schedule(function()
+      if not take_request() or cooldown() or not Config.triggers.modes[mode.mode] then
+        return
+      end
+      local current = Buf.get()
+      if current and safe(current, ev.match) then
+        -- An uncaught scheduled error flushes the keys that cancel a failed operator.
+        local success, err = pcall(State.start, { defer = defer })
+        if not success then
+          Util.error(err)
+        end
+      end
+    end)
+  end
+
   vim.api.nvim_create_autocmd("ModeChanged", {
     group = group,
     callback = function(ev)
+      M.cancel_pending()
       Util.trace("ModeChanged(" .. ev.match .. ")")
       local mode = Buf.get()
 
       if cooldown() then
         Util.debug("cooldown")
-        Util.trace()
-        return
-      end
-
-      local safe, reason = M.safe(ev.match)
-      Util.debug(safe and "Safe(true)" or ("Unsafe(" .. reason .. ")"))
-      if not safe then
-        if mode then
-          Triggers.suspend(mode)
+      elseif safe(mode, ev.match) then
+        if mode and mode:xo() then
+          if Config.triggers.modes[mode.mode] and not State.state then
+            schedule_start(ev, mode)
+          end
+        elseif not ev.match:find("c") then
+          State.stop()
         end
-        -- Wait until recording or pending input has finished.
-        cooldown(true) -- cooldown till next tick
-        State.stop()
-      elseif mode and Util.xo() then
-        if Config.triggers.modes[mode.mode] and not State.state then
-          State.start({ defer = defer() })
-        end
-      elseif not ev.match:find("c") then
-        State.stop()
       end
       Util.trace()
     end,
