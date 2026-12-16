@@ -77,34 +77,64 @@ function M.setup(State)
   end
 
   local cooldown = Util.cooldown()
-  -- this prevents restarting which-key in the same tick
+  local function safe(mode, match)
+    local ok, reason = M.safe(match)
+    Util.debug(ok and "Safe(true)" or ("Unsafe(" .. reason .. ")"))
+    if not ok then
+      if mode then
+        Triggers.suspend(mode)
+      end
+      -- Wait until recording or pending input has finished.
+      cooldown(true)
+      State.stop()
+    end
+    return ok
+  end
+
+  local pending
+  local function schedule_start(ev, mode)
+    local win = vim.api.nvim_get_current_win()
+    local opts = { defer = defer() }
+    pending = ev
+    -- getcharstr blocks the rest of ModeChanged. Let the other handlers
+    -- finish, then check that the same transition still owns the input.
+    vim.schedule(function()
+      if pending ~= ev then
+        return
+      end
+      pending = nil
+      if
+        State.state
+        or cooldown()
+        or vim.api.nvim_get_current_win() ~= win
+        or vim.api.nvim_get_current_buf() ~= ev.buf
+      then
+        return
+      end
+      local current = Buf.get()
+      if current and current.mode == mode.mode and Config.triggers.modes[current.mode] and safe(current, ev.match) then
+        State.start(opts)
+      end
+    end)
+  end
+
   vim.api.nvim_create_autocmd("ModeChanged", {
     group = group,
     callback = function(ev)
+      pending = nil
       Util.trace("ModeChanged(" .. ev.match .. ")")
       local mode = Buf.get()
 
       if cooldown() then
         Util.debug("cooldown")
-        Util.trace()
-        return
-      end
-
-      local safe, reason = M.safe(ev.match)
-      Util.debug(safe and "Safe(true)" or ("Unsafe(" .. reason .. ")"))
-      if not safe then
-        if mode then
-          Triggers.suspend(mode)
+      elseif safe(mode, ev.match) then
+        if mode and Util.xo() then
+          if Config.triggers.modes[mode.mode] and not State.state then
+            schedule_start(ev, mode)
+          end
+        elseif not ev.match:find("c") then
+          State.stop()
         end
-        -- Wait until recording or pending input has finished.
-        cooldown(true) -- cooldown till next tick
-        State.stop()
-      elseif mode and Util.xo() then
-        if Config.triggers.modes[mode.mode] and not State.state then
-          State.start({ defer = defer() })
-        end
-      elseif not ev.match:find("c") then
-        State.stop()
       end
       Util.trace()
     end,
