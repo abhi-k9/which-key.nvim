@@ -1,3 +1,5 @@
+<!-- Use a scoped title such as "fix(triggers): preserve the pending register". -->
+
 ## Description
 
 <!-- Describe the big picture of your changes to communicate to the maintainers

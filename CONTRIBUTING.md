@@ -126,6 +126,23 @@ Include both generated files in the same change. CI checks the generated
 content with read-only permissions. Publishing a release is a separate
 maintainer decision.
 
+## Open a pull request
+
+Use a title like `fix(triggers): preserve the pending register`. Include a
+scope in parentheses and start the description with a lowercase word.
+[PR Title](.github/workflows/pr.yml) lists the accepted types and checks
+the title again when you edit it.
+
+After the title check finishes, [PR Labeler](.github/workflows/labeler.yml)
+counts additions plus deletions. It applies `size/xs` for 0–2 lines,
+`size/s` for 3–9, `size/m` for 10–49, `size/l` for 50–99 and `size/xl` for
+100 or more. Pushing a change can replace the size label. Other labels stay
+in place.
+
+The labeler runs from the default branch so it can label contributions from
+forks. Keep it limited to GitHub API metadata. Test changes to the labeler
+on a fresh PR after merging the workflow.
+
 ## Inspect a missing binding
 
 In the buffer where the example is defined, run `:verbose nmap <leader>hi`
