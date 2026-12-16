@@ -54,9 +54,11 @@ function M.update(opts)
         end
         local ok, err = xpcall(M.show, debug.traceback)
         if not ok then
-          State.stop()
-          -- Interrupt only the read that was waiting for this failed draw.
-          vim.api.nvim_input("<Esc>")
+          -- Let the owning read handle Escape so it also cancels the
+          -- underlying Visual selection or pending operator.
+          if State.state == state then
+            vim.api.nvim_input("<Esc>")
+          end
           Util.error(err)
         end
       end)

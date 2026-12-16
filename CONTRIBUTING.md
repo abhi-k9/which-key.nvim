@@ -41,7 +41,12 @@ The runtime modules below live in `lua/which-key/`.
    `node.lua`, each edge is one keystroke. A node can have a binding, children,
    or both. `buf.lua` selects eligible prefixes and `triggers.lua` installs
    the buffer-local maps that start a session. `events.lua` handles mode,
-   focus and buffer changes, including invalidating triggers.
+   focus and buffer changes, including invalidating triggers. For Visual
+   and Operator-pending modes it schedules the input loop after `ModeChanged`.
+   A temporary `vim.on_key` listener catches keys already consumed before
+   that callback runs. The callback checks the original window, buffer and
+   raw mode, then uses `getcharstr(1)` to check for input still queued.
+   Starting or stopping a session cancels the pending request.
 3. **Read the next key.** Both a trigger and `:WhichKey` reach `state.lua`.
    `start` finds the prefix, `step` reads input, and `check` decides whether
    to descend, navigate, or execute. For the example, `execute` suspends
@@ -81,6 +86,18 @@ real Neovim instance. For changes to queued callbacks or window cleanup, see
 
 CI runs the suite on stable Neovim, 0.12.0, and 0.13.0. To reproduce a
 pinned job locally, put that version first on your PATH and run `./scripts/test`.
+
+For changes to mode triggers, run `./scripts/test tests/mode_changed_spec.lua`.
+Each case starts a clean child editor. Register a statusline update after
+WhichKey, send input with `nvim_input`, and record the order of the handler
+and the first real `getcharstr` read. Check the edit, selection or register
+as well as the order. Use timeouts only to bound a stuck test.
+
+To compare latency, run the same fixture in separate checkouts. Register
+a handler before setup that records `vim.uv.hrtime()` and uses `vim.defer_fn`
+to send Escape after 240 ms for Visual mode, or `w` for `2d`. Record elapsed
+time at entry to the later statusline handler. Alternate checkouts between
+runs and compare medians on the same Neovim version.
 
 For changes to key replay, run `./scripts/test tests/integration_spec.lua`.
 The tests drive the input loop, inspect the rendered buffer and verify which

@@ -112,9 +112,9 @@ local defaults = {
   triggers = {
     { "<auto>", mode = "nxso" },
   },
-  -- Start hidden and wait for a key to be pressed before showing the popup
-  -- Only used by enabled xo mapping modes.
-  ---@param ctx { mode: string, operator: string }
+  -- For Visual and Operator-pending triggers, wait for a prefix before showing hints.
+  -- ModeChanged handlers can finish before WhichKey reads a key either way.
+  ---@param ctx { mode: string, operator?: string }
   defer = function(ctx)
     return ctx.mode == "V" or ctx.mode == "<C-V>"
   end,
@@ -354,7 +354,12 @@ By default, `opts.triggers` contains `{ "<auto>", mode = "nxso" }`. WhichKey
 installs prefix keymaps in Normal (`n`), Visual (`x`), Select (`s`), and
 Operator-pending (`o`) modes. In Visual and Operator-pending modes, it can
 also open on the `ModeChanged` event. Use `opts.triggers` to choose the modes
-and prefixes, and `opts.defer` to wait for another key after a mode change.
+and prefixes.
+
+WhichKey schedules its input loop so later `ModeChanged` handlers can update
+the statusline while you pause after `v` or `d`. If you already typed a motion,
+Neovim handles it. Changing mode, buffer or window, stopping WhichKey, or
+opening another session cancels the pending start.
 
 > [!NOTE]
 > WhichKey preserves existing keymaps. To open the popup on a built-in prefix
@@ -376,17 +381,18 @@ and prefixes, and `opts.defer` to wait for another key after a mode change.
 >  }
 > ```
 
-For `ModeChanged` triggers, you can configure the `opts.defer` option.
-When it returns `true`, the popup will be shown only after an additional key is pressed.
-So `yaf`, would show which-key after pressing `ya`, but not after `y`.
+`opts.defer` controls when the popup becomes visible. Returning `true` keeps
+it hidden until you type a prefix with more choices. This is the default
+for linewise and blockwise Visual mode. With the example below, pausing
+after `y` keeps the popup hidden and pausing after `ya` shows text objects.
 
 > [!TIP]
 > Defer some operators:
 >
 > ```lua
-> ---@param ctx { mode: string, operator: string }
+> ---@param ctx { mode: string, operator?: string }
 > defer = function(ctx)
->   if vim.tbl_contains({ "d", "y" }, ctx.operator) then
+>   if ctx.operator == "d" or ctx.operator == "y" then
 >     return true
 >   end
 >   return vim.tbl_contains({ "<C-V>", "V" }, ctx.mode)

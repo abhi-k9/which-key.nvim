@@ -39,6 +39,18 @@ function M.focus_handler(State, hide)
   end
 end
 
+local input_ns = vim.api.nvim_create_namespace("which-key.pending")
+local pending
+
+-- A key can already have been consumed by the time getcharstr(1) runs,
+-- even when the mode is unchanged (for example, a Visual motion).
+function M.cancel_pending()
+  if pending then
+    pending = nil
+    vim.on_key(nil, input_ns)
+  end
+end
+
 function M.setup(State)
   local group = vim.api.nvim_create_augroup("wk", { clear = true })
 
@@ -66,16 +78,6 @@ function M.setup(State)
     callback = M.focus_handler(State, uv.new_timer()),
   })
 
-  local function defer()
-    local mode = vim.api.nvim_get_mode().mode
-    local mode_keys = Util.keys(mode)
-    local ctx = {
-      operator = mode:find("o") and vim.v.operator or nil,
-      mode = mode_keys[1],
-    }
-    return Config.defer(ctx)
-  end
-
   local cooldown = Util.cooldown()
   local function safe(mode, match)
     local ok, reason = M.safe(match)
@@ -91,29 +93,51 @@ function M.setup(State)
     return ok
   end
 
-  local pending
   local function schedule_start(ev, mode)
     local win = vim.api.nvim_get_current_win()
-    local opts = { defer = defer() }
-    pending = ev
-    -- getcharstr blocks the rest of ModeChanged. Let the other handlers
-    -- finish, then check that the same transition still owns the input.
-    vim.schedule(function()
+    local raw = ev.match:match(":(.*)$")
+    if raw ~= vim.api.nvim_get_mode().mode then
+      return
+    end
+    local function take_request()
       if pending ~= ev then
-        return
+        return false
       end
-      pending = nil
-      if
-        State.state
-        or cooldown()
-        or vim.api.nvim_get_current_win() ~= win
-        or vim.api.nvim_get_current_buf() ~= ev.buf
-      then
+      M.cancel_pending()
+      return not State.state
+        and vim.api.nvim_get_current_win() == win
+        and vim.api.nvim_get_current_buf() == ev.buf
+        and vim.api.nvim_get_mode().mode == raw
+    end
+
+    pending = ev
+    vim.on_key(M.cancel_pending, input_ns)
+
+    -- Preserve the original defer context, even if a later handler changes modes.
+    local ok, defer = pcall(Config.defer, {
+      operator = mode.mode == "o" and vim.v.operator or nil,
+      mode = Util.keys(raw)[1],
+    })
+    if not ok then
+      if take_request() then
+        Util.exit()
+      end
+      return Util.error(defer)
+    end
+
+    -- getcharstr blocks the rest of ModeChanged. Let the other handlers
+    -- finish, then check that this transition still owns the input.
+    vim.schedule(function()
+      if not take_request() or cooldown() or not Config.triggers.modes[mode.mode] then
         return
       end
       local current = Buf.get()
-      if current and current.mode == mode.mode and Config.triggers.modes[current.mode] and safe(current, ev.match) then
-        State.start(opts)
+      if current and safe(current, ev.match) then
+        -- An uncaught scheduled error flushes the keys that cancel a failed operator.
+        local success, err = pcall(State.start, { defer = defer })
+        if not success then
+          Util.error(err)
+        end
       end
     end)
   end
@@ -121,14 +145,14 @@ function M.setup(State)
   vim.api.nvim_create_autocmd("ModeChanged", {
     group = group,
     callback = function(ev)
-      pending = nil
+      M.cancel_pending()
       Util.trace("ModeChanged(" .. ev.match .. ")")
       local mode = Buf.get()
 
       if cooldown() then
         Util.debug("cooldown")
       elseif safe(mode, ev.match) then
-        if mode and Util.xo() then
+        if mode and mode:xo() then
           if Config.triggers.modes[mode.mode] and not State.state then
             schedule_start(ev, mode)
           end
