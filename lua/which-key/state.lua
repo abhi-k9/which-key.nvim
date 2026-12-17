@@ -19,8 +19,7 @@ local M = {}
 
 ---@type wk.State?
 M.state = nil
-M.recursion = 0
-M.recursion_timer = uv.new_timer()
+local window_start, starts = 0, 0
 M.redraw_timer = uv.new_timer()
 
 function M.stop()
@@ -137,6 +136,9 @@ function M.step(state)
   vim.schedule(function() end)
   Util.debug("getchar")
   local ok, char = M.getchar()
+  if not ok and char ~= "Keyboard interrupt" then
+    error(char, 0)
+  end
   if M.state ~= state then
     return nil, true
   end
@@ -181,12 +183,14 @@ local function start(opts)
   end
 
   local mapmode = mode.mode
-  M.recursion = M.recursion + 1
-  M.recursion_timer:start(500, 0, function()
-    M.recursion = 0
-  end)
-
-  if M.recursion > 50 then
+  -- A mapping can feed itself back after start() returns. Bound the burst
+  -- from its first start so ordinary typing cannot keep extending the window.
+  local now = uv.hrtime() / 1e6
+  if now - window_start >= 500 then
+    window_start, starts = now, 0
+  end
+  starts = starts + 1
+  if starts > 50 then
     Util.error({
       "Recursion detected.",
       "Are you manually loading which-key in a keymap?",

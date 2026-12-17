@@ -46,11 +46,18 @@ The runtime modules below live in `lua/which-key/`.
    A temporary `vim.on_key` listener catches keys already consumed before
    that callback runs. The callback checks the original window, buffer and
    raw mode, then uses `getcharstr(1)` to check for input still queued.
-   Starting or stopping a session cancels the pending request.
+   Starting or stopping a session cancels the pending request. Ctrl-C may
+   reach the listener, interrupt the peek, or interrupt a blocking read.
+   Check that the original command still owns the input before sending
+   cancellation keys. A later motion must be safe to type in Normal mode.
 3. **Read the next key.** Both a trigger and `:WhichKey` reach `state.lua`.
    `start` finds the prefix, `step` reads input, and `check` decides whether
    to descend, navigate, or execute. For the example, `execute` suspends
    the triggers and feeds the sequence back to Neovim to run `:pwd`.
+   A mapping that replays itself can re-enter after `start` returns. The
+   recursion guard allows 50 starts per 500 ms window, measured from the
+   first start. Resetting the window on each key would count sustained
+   typing as one long burst.
 4. **Draw the choices.** While the session waits for input, `view.lua` turns
    child nodes into rows. `format.lua` builds labels and breadcrumbs,
    and `sort.lua` computes ranks once per row. `layout.lua` fits them to the available screen

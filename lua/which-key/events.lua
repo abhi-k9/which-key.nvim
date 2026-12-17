@@ -15,7 +15,13 @@ function M.safe(mode_change)
   elseif mode_change:lower() == "v:v" then
     return false, "visual-block"
   end
-  local pending = vim.fn.getcharstr(1)
+  local ok, pending = pcall(vim.fn.getcharstr, 1)
+  if not ok then
+    if pending == "Keyboard interrupt" then
+      return false, "interrupt"
+    end
+    error(pending, 0)
+  end
   if pending ~= "" then
     return false, "pending " .. ("%q"):format(vim.fn.strtrans(pending))
   end
@@ -39,6 +45,7 @@ function M.focus_handler(State, hide)
   end
 end
 
+local ctrl_c = vim.keycode("<C-c>")
 local input_ns = vim.api.nvim_create_namespace("which-key.pending")
 local pending
 
@@ -79,10 +86,27 @@ function M.setup(State)
   })
 
   local cooldown = Util.cooldown()
-  local function safe(mode, match)
-    local ok, reason = M.safe(match)
+  local function owns_input(ev, win)
+    return vim.api.nvim_get_current_win() == win
+      and vim.api.nvim_get_current_buf() == ev.buf
+      and vim.api.nvim_get_mode().mode == ev.match:match(":(.*)$")
+  end
+
+  local function safe(mode, ev)
+    local win, state = vim.api.nvim_get_current_win(), State.state
+    local ok, reason = M.safe(ev.match)
     Util.debug(ok and "Safe(true)" or ("Unsafe(" .. reason .. ")"))
     if not ok then
+      -- Even a nonblocking peek can consume Ctrl-C. Only cancel the command
+      -- that owned the read, never a replacement window or session.
+      if reason == "interrupt" then
+        if State.state ~= state or not owns_input(ev, win) then
+          return false
+        end
+        if mode and mode:xo() then
+          Util.exit()
+        end
+      end
       if mode then
         Triggers.suspend(mode)
       end
@@ -104,14 +128,20 @@ function M.setup(State)
         return false
       end
       M.cancel_pending()
-      return not State.state
-        and vim.api.nvim_get_current_win() == win
-        and vim.api.nvim_get_current_buf() == ev.buf
-        and vim.api.nvim_get_mode().mode == raw
+      return not State.state and owns_input(ev, win)
     end
 
+    local interrupted = false
     pending = ev
-    vim.on_key(M.cancel_pending, input_ns)
+    vim.on_key(function(key)
+      -- Neovim can consume Ctrl-C before the scheduled peek and still be
+      -- waiting for a motion. Check ownership once the key has been handled.
+      if key == ctrl_c then
+        interrupted = true
+      else
+        M.cancel_pending()
+      end
+    end, input_ns)
 
     -- Preserve the original defer context, even if a later handler changes modes.
     local ok, defer = pcall(Config.defer, {
@@ -128,11 +158,17 @@ function M.setup(State)
     -- getcharstr blocks the rest of ModeChanged. Let the other handlers
     -- finish, then check that this transition still owns the input.
     vim.schedule(function()
-      if not take_request() or cooldown() or not Config.triggers.modes[mode.mode] then
+      if not take_request() then
+        return
+      end
+      if interrupted then
+        return Util.exit()
+      end
+      if cooldown() or not Config.triggers.modes[mode.mode] then
         return
       end
       local current = Buf.get()
-      if current and safe(current, ev.match) then
+      if current and safe(current, ev) then
         -- An uncaught scheduled error flushes the keys that cancel a failed operator.
         local success, err = pcall(State.start, { defer = defer })
         if not success then
@@ -151,7 +187,7 @@ function M.setup(State)
 
       if cooldown() then
         Util.debug("cooldown")
-      elseif safe(mode, ev.match) then
+      elseif safe(mode, ev) then
         if mode and mode:xo() then
           if Config.triggers.modes[mode.mode] and not State.state then
             schedule_start(ev, mode)
