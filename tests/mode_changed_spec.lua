@@ -133,6 +133,93 @@ describe("automatic mode triggers", function()
     assert.equal("one two three", child.api.nvim_get_current_line())
   end)
 
+  it("cancels Ctrl-C queued just before the scheduled input check", function()
+    child.lua([[before_start = function() vim.api.nvim_input("<C-c>") end]])
+    input("d")
+    assert.same({ "n:no" }, child.lua_get("events"))
+    assert.equal("n", child.fn.mode(1))
+    assert.equal("", child.v.errmsg)
+    child.type_keys("w")
+    assert.equal("one two three", child.api.nvim_get_current_line())
+    assert.same({ 1, 4 }, child.api.nvim_win_get_cursor(0))
+  end)
+
+  local function interrupt_peek()
+    child.lua([[
+      before_start = function()
+        local read = vim.fn.getcharstr
+        vim.fn.getcharstr = function(peek)
+          vim.fn.getcharstr = read
+          assert(peek == 1)
+          if replace then replace() end
+          error("Keyboard interrupt", 0)
+        end
+      end
+    ]])
+  end
+
+  it("unwinds an interrupt raised by the scheduled peek", function()
+    interrupt_peek()
+    input("d")
+    assert.equal("", child.v.errmsg)
+    assert.equal("n", child.fn.mode(1))
+    child.type_keys("w")
+    assert.equal("one two three", child.api.nvim_get_current_line())
+    assert.same({ 1, 4 }, child.api.nvim_win_get_cursor(0))
+  end)
+
+  it("leaves a replacement tab alone when the original read is interrupted", function()
+    interrupt_peek()
+    child.lua([[
+      replace = function()
+        vim.cmd("tab split")
+        require("which-key.util").exit = function() cancelled = true end
+      end
+    ]])
+    input("v")
+    assert.equal(2, #child.api.nvim_list_tabpages())
+    assert.is_true(child.lua_get("cancelled == nil"))
+    assert.equal("", child.v.errmsg)
+  end)
+
+  it("does not swallow unexpected errors from the input check", function()
+    child.lua([[
+      vim.fn.getcharstr = function() error("failed probe") end
+      probe_ok, probe_err = pcall(require("which-key.events").safe, "n:no")
+    ]])
+    assert.is_false(child.lua_get("probe_ok"))
+    assert.matches("failed probe", child.lua_get("probe_err"))
+  end)
+
+  it("allows sustained independent yanks without a pause between bursts", function()
+    child.lua([[vim.notify = function(message) failure = message end]])
+    for _ = 1, 55 do
+      input("y", "i", "w")
+      assert.equal("", child.lua_get('failure or ""'))
+      assert.equal("one", child.fn.getreg("0"))
+      vim.wait(20)
+    end
+    assert.equal(55 * 3, #child.lua_get("events"))
+  end)
+
+  it("breaks a mapping that continually replays its own prefix", function()
+    child.lua([[
+      calls = 0
+      vim.notify = function(message) failure = message end
+      vim.keymap.set("n", "<F6>", function()
+        calls = calls + 1
+        if calls <= 60 then state.start({ keys = "<F6>" }) end
+      end)
+    ]])
+    child.type_keys("<F6>")
+    assert(vim.wait(2000, function()
+      return child.lua_get("failure ~= nil or calls > 60")
+    end))
+    assert.matches("Recursion detected", child.lua_get("failure"))
+    assert.equal(51, child.lua_get("calls"))
+    assert.is_true(child.lua_get("not state.state and vim.on_key() == listeners"))
+  end)
+
   it("drops a request when another handler has already extended the selection", function()
     child.lua([[after = function() vim.api.nvim_input("l") end]])
     input("v")
@@ -208,6 +295,7 @@ describe("automatic mode triggers", function()
   for _, case in ipairs({
     { "defer", "config.defer = fail" },
     { "delay", "config.delay = fail" },
+    { "input", 'state.getchar = function() return false, "test failure" end' },
     { "draw", "config.delay, config.sort, wait_for_draw = 0, { fail }, true" },
     {
       "action",
