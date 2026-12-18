@@ -5,7 +5,6 @@ local M = {}
 -- TODO: Add more checks
 -- * duplicate desc
 -- * mapping.desc ~= keymap.desc
--- * check for old-style mappings
 
 function M.check()
   -- Check the editor before loading modules that allocate timers and inspect keymaps.
