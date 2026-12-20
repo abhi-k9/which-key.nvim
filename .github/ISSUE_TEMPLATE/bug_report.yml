@@ -1,86 +1,36 @@
-name: Bug Report
-description: File a bug/issue
+name: Bug report
+description: Report a reproducible problem with WhichKey
 title: "bug: "
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        **Before** reporting an issue, make sure to read the [documentation](https://github.com/abhi-k9/which-key.nvim)
-        and search [existing issues](https://github.com/abhi-k9/which-key.nvim/issues).
-
-        For configuration help, start with [troubleshooting](https://github.com/abhi-k9/which-key.nvim#troubleshooting).
-  - type: checkboxes
-    attributes:
-      label: Did you check docs and existing issues?
-      description: Make sure you checked all of the below before submitting an issue
-      options:
-        - label: I have read all the which-key.nvim docs
-          required: true
-        - label: I have updated the plugin to the latest version before submitting this issue
-          required: true
-        - label: I have searched the existing issues of which-key.nvim
-          required: true
-        - label: I have searched the existing issues of plugins related to this issue
-          required: true
+        Check [troubleshooting](https://github.com/abhi-k9/which-key.nvim#troubleshooting)
+        and [open issues](https://github.com/abhi-k9/which-key.nvim/issues) first.
+        Remove private paths, commands, register contents and credentials from examples and reports.
   - type: input
     attributes:
-      label: "Neovim version (nvim -v)"
-      placeholder: "NVIM v0.12.0"
-    validations:
-      required: true
-  - type: input
-    attributes:
-      label: "Operating system/version"
-      placeholder: "MacOS 11.5"
+      label: Neovim version, WhichKey commit and operating system
+      placeholder: Neovim 0.13.0, commit abc1234, Linux
     validations:
       required: true
   - type: textarea
     attributes:
-      label: Describe the bug
-      description: A clear and concise description of what the bug is. Please include any related errors you see in Neovim.
+      label: Steps and result
+      description: Include the starting mode, exact keys, any pauses, what happened and what you expected.
     validations:
       required: true
   - type: textarea
     attributes:
-      label: Steps To Reproduce
-      description: Steps to reproduce the behavior.
-      placeholder: |
-        1.
-        2. 
-        3.
-    validations:
-      required: true
-  - type: textarea
-    attributes:
-      label: Expected Behavior
-      description: A concise description of what you expected to happen.
-    validations:
-      required: true
-  - type: textarea
-    attributes:
-      label: Health
-      description: Attach the output of `:checkhealth which-key` here
-      render: log
-  - type: textarea
-    attributes:
-      label: Log
-      description: If needed, enable `debug = true` briefly. The log includes keystrokes. Disable logging, then redact private input, commands, and paths before sharing an excerpt of `./wk.log`.
-      render: log
-  - type: textarea
-    attributes:
-      label: Repro
-      description: Minimal `init.lua` to reproduce this issue. Save as `repro.lua` and run with `nvim -u repro.lua`
+      label: Minimal configuration
+      description: From a checkout of this fork, save the example as repro.lua and run nvim --clean -u repro.lua. Add only the mappings and options needed to reproduce the problem.
       value: |
-        vim.env.LAZY_STDPATH = ".repro"
-        load(vim.fn.system("curl -s https://raw.githubusercontent.com/folke/lazy.nvim/main/bootstrap.lua"))()
-
-        require("lazy.minit").repro({
-          spec = {
-            { "abhi-k9/which-key.nvim", opts = {} },
-            -- add any other plugins here
-          },
-        })
+        vim.opt.rtp:prepend(vim.uv.cwd())
+        require("which-key").setup({ spec = {} })
       render: lua
-    validations:
-      required: false
+  - type: textarea
+    attributes:
+      label: Relevant health checks
+      description: Run `:checkhealth which-key` and share only the relevant lines. To include recent events, start with `debug = true` and reproduce the problem first.
+      render: text

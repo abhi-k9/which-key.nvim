@@ -164,12 +164,12 @@ local function set_opts(n, type, opts)
   ---@diagnostic disable-next-line: no-unknown
   for k, v in pairs(opts or {}) do
     ---@diagnostic disable-next-line: no-unknown
-    local ok, err = pcall(vim.api.nvim_set_option_value, k, v, type == "win" and {
+    local ok = pcall(vim.api.nvim_set_option_value, k, v, type == "win" and {
       scope = "local",
       win = n,
     } or { buf = n })
     if not ok then
-      M.debug("Unable to set " .. k, err)
+      M.debug("Unable to set " .. k)
     end
   end
 end
@@ -186,58 +186,40 @@ function M.bo(buf, opts)
   set_opts(buf, "buf", opts)
 end
 
+-- Debugging must work in a read-only project. Keep only recent lifecycle
+-- events in memory and never install a global keystroke recorder.
+local events
 local trace_level = 0
----@param msg? string
----@param ...? any
-function M.trace(msg, ...)
-  if not msg then
-    trace_level = trace_level - 1
-    return
-  end
-  trace_level = math.max(trace_level, 0)
-  M.debug(msg, ...)
-  trace_level = trace_level + 1
-end
 
----@param msg? string
----@param ...? any
-function M.debug(msg, ...)
+---@param msg string
+function M.debug(msg)
   if not require("which-key.config").debug then
     return
   end
-  local data = { ... }
-  if #data == 0 then
-    data = nil
-  elseif #data == 1 then
-    data = data[1]
-  end
-  if type(data) == "function" then
-    data = data()
-  end
-  if type(data) == "table" then
-    data = table.concat(
-      vim.tbl_map(function(value)
-        return type(value) == "string" and value or vim.inspect(value):gsub("%s+", " ")
-      end, data),
-      " "
-    )
-  end
-  if data and type(data) ~= "string" then
-    data = vim.inspect(data):gsub("%s+", " ")
-  end
-  msg = data and ("%s: %s"):format(msg, data) or msg
-  msg = string.rep("  ", trace_level) .. msg
-  M.log(msg .. "\n")
+  events = events or vim.ringbuf(200)
+  events:push(string.rep("  ", trace_level) .. msg)
 end
 
-function M.log(msg)
-  local file = "./wk.log"
-  local fd = io.open(file, "a+")
-  if not fd then
-    error(("Could not open file %s for writing"):format(file))
+---@return string[]
+function M.debug_log()
+  local lines = {}
+  if events then
+    -- Iterating a ring consumes its contents. Read a snapshot for health reports.
+    for event in vim.deepcopy(events) do
+      lines[#lines + 1] = event
+    end
   end
-  fd:write(msg)
-  fd:close()
+  return lines
+end
+
+---@param msg? string
+function M.trace(msg)
+  if msg then
+    M.debug(msg)
+    trace_level = trace_level + 1
+  else
+    trace_level = math.max(trace_level - 1, 0)
+  end
 end
 
 --- Returns a function that returns true if the cooldown is active.

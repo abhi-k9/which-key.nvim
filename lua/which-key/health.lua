@@ -2,10 +2,6 @@ local Config = require("which-key.config")
 
 local M = {}
 
--- TODO: Add more checks
--- * duplicate desc
--- * mapping.desc ~= keymap.desc
-
 function M.check()
   -- Check the editor before loading modules that allocate timers and inspect keymaps.
   if not Config.check_version(vim.health.error) then
@@ -19,11 +15,10 @@ function M.check()
   local Migrate = require("which-key.migrate")
   local Util = require("which-key.util")
 
-  vim.health.ok(
-    "Most of these checks are for informational purposes only.\n"
-      .. "WARNINGS should be treated as a warning, and don't necessarily indicate a problem with your config.\n"
-      .. "Please |DON'T| report these warnings as an issue."
-  )
+  if Config.debug then
+    vim.health.start("Recent WhichKey events")
+    vim.health.info(table.concat(Util.debug_log(), "\n"))
+  end
 
   vim.health.start("Checking your config")
 
@@ -41,20 +36,13 @@ function M.check()
     vim.health.warn(table.concat(msg, "\n"))
   end
 
-  local have_icons = false
-  for _, provider in ipairs(Icons.providers) do
-    if provider.available == nil then
-      provider.available = pcall(require, provider.name)
-    end
-    if provider.available then
-      vim.health.ok("|" .. provider.name .. "| is installed")
-      have_icons = true
+  if Config.icons.mappings then
+    local provider = Icons.get_provider()
+    if provider then
+      vim.health.ok("Using " .. provider.name .. " for mapping icons")
     else
-      vim.health.warn("|" .. provider.name .. "| is not installed")
+      vim.health.info("Install mini.icons or nvim-web-devicons for file icons.")
     end
-  end
-  if not have_icons then
-    vim.health.warn("Keymap icon support will be limited.")
   end
 
   vim.health.start("Checking for issues with your mappings")

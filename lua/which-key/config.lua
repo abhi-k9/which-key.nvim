@@ -2,8 +2,6 @@
 ---@field triggers {mappings: wk.Mapping[], modes: table<string,boolean>}
 local M = {}
 
-M.version = "3.17.0" -- x-release-please-version
-
 local defaults = require("which-key.defaults")
 
 M.loaded = false
@@ -60,16 +58,7 @@ function M.ensure_loaded()
     M.options.keys[k] = Util.norm(v)
   end
 
-  if M.options.debug then
-    Util.debug("\n\nDebug Started for v" .. M.version)
-    if package.loaded.lazy then
-      local Git = require("lazy.manage.git")
-      local plugin = require("lazy.core.config").plugins["which-key.nvim"]
-      if plugin then
-        Util.debug(vim.inspect(Git.info(plugin.dir)))
-      end
-    end
-  end
+  Util.debug("Setup")
 
   local wk = require("which-key")
 
@@ -128,7 +117,13 @@ function M.setup(opts)
     preset = defaults.preset
   end
   local layout = preset and require("which-key.presets")[preset] or {}
+  local pending = rawget(M, "options") ~= nil
   M.options = vim.tbl_deep_extend("force", {}, defaults, layout, opts)
+  -- Subsequent setup calls before VimEnter can replace the options. One
+  -- startup callback and command are enough to load the latest choices.
+  if pending then
+    return
+  end
 
   local _load = vim.schedule_wrap(M.ensure_loaded)
 

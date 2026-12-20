@@ -36,7 +36,7 @@ end
 ---@param value string
 ---@return string
 function M.replace(field, value)
-  for _, repl in pairs(Config.replace[field]) do
+  for _, repl in ipairs(Config.replace[field]) do
     value = type(repl) == "function" and (repl(value) or value) or value:gsub(repl[1], repl[2])
   end
   return value

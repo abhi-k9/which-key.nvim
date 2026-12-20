@@ -31,7 +31,7 @@ local function lookup(trigger)
     return km
   end
   -- A buffer under textlock may be inaccessible. Leave its mapping untouched.
-  Util.debug("Trigger lookup failed", km)
+  Util.debug("Trigger lookup failed")
 end
 
 ---@param trigger wk.Trigger
@@ -102,8 +102,7 @@ function M.update(mode, triggers)
   if not mode.buf:valid() then
     return
   end
-  local adds = {} ---@type string[]
-  local dels = {} ---@type string[]
+  local adds, dels = 0, 0
   local keep = {} ---@type table<string, boolean>
   for _, node in ipairs(triggers or mode.triggers) do
     ---@type wk.Trigger
@@ -116,20 +115,17 @@ function M.update(mode, triggers)
     local id = M.id(trigger)
     keep[id] = true
     if not M.has(trigger) and M.add(trigger) then
-      adds[#adds + 1] = trigger.keys
+      adds = adds + 1
     end
   end
   for id, trigger in pairs(M._triggers) do
     if trigger.buf == mode.buf.buf and trigger.mode == mode.mode and not keep[id] then
       M.del(trigger)
-      dels[#dels + 1] = trigger.keys
+      dels = dels + 1
     end
   end
-  if #adds > 0 then
-    Util.debug("Trigger(add) " .. tostring(mode) .. " " .. table.concat(adds, " "))
-  end
-  if #dels > 0 then
-    Util.debug("Trigger(del) " .. tostring(mode) .. " " .. table.concat(dels, " "))
+  if adds + dels > 0 then
+    Util.debug(("Triggers %s +%d -%d"):format(tostring(mode), adds, dels))
   end
 end
 
@@ -147,26 +143,27 @@ function M.detach(mode)
   M.update(mode, {})
 end
 
----@param mode? wk.Mode
-function M.schedule(mode)
-  -- A single timer drains all pending modes. Macro recording or playback
-  -- postpones the whole batch so triggers cannot intercept macro input.
-  if mode then
-    M.suspended[mode] = true
+-- Reuse the same timer while recording a macro, even if new prefixes
+-- arrive during playback. A detached mode drops out of the pending set.
+local resume
+resume = vim.schedule_wrap(function()
+  if not next(M.suspended) then
+    return
   end
-  M.timer:start(
-    0,
-    0,
-    vim.schedule_wrap(function()
-      if Util.in_macro() then
-        return vim.defer_fn(M.schedule, 100)
-      end
-      for m, _ in pairs(M.suspended) do
-        M.suspended[m] = nil
-        M.attach(m)
-      end
-    end)
-  )
+  if Util.in_macro() then
+    M.timer:start(100, 0, resume)
+    return
+  end
+  for mode in pairs(M.suspended) do
+    M.suspended[mode] = nil
+    M.attach(mode)
+  end
+end)
+
+---@param mode wk.Mode
+function M.schedule(mode)
+  M.suspended[mode] = true
+  M.timer:start(0, 0, resume)
 end
 
 function M.cleanup()
@@ -179,10 +176,9 @@ end
 
 ---@param mode wk.Mode
 function M.suspend(mode)
-  Util.debug("suspend", tostring(mode))
+  Util.debug("suspend " .. tostring(mode))
   M.detach(mode)
-  M.suspended[mode] = true
-  M.schedule()
+  M.schedule(mode)
 end
 
 return M

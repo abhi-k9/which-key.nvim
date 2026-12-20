@@ -76,10 +76,11 @@ The keybinding descriptions in `plugins/presets.lua` and the window layouts in
 ## Run the tests
 
 Run the harness from the repository root using a supported version of Neovim.
-The first run downloads the test dependencies with Git and curl and builds a
-local Lua toolchain. On Linux, have Python 3, a C compiler, Make, and the
-readline development headers installed (`libreadline-dev` on Debian or Ubuntu).
-The harness keeps its plugins, rocks, and editor state under `.tests/`.
+The first run fetches pinned revisions of MiniTest, luassert and say with
+Git into `.tests/deps/`. Run `./scripts/docs` once to cache the README
+generator separately. With populated caches, set `LAZY_OFFLINE=1` to fail
+on missing dependencies. If a cached revision is dirty, move that directory
+aside before retrying.
 
 ```sh
 ./scripts/test tests/mappings_spec.lua
@@ -88,8 +89,8 @@ The harness keeps its plugins, rocks, and editor state under `.tests/`.
 
 The first command runs one spec, the second runs the suite. The specs use a
 real Neovim instance. For changes to queued callbacks or window cleanup, see
-`tests/buf_spec.lua`, `tests/state_spec.lua`, and `tests/win_spec.lua`. Run
-`stylua --check lua` for the Lua formatting check used in CI.
+`tests/buf_spec.lua`, `tests/state_spec.lua`, and `tests/win_spec.lua`. CI uses StyLua 2.7.0.
+Run `stylua --check lua plugin tests scripts/*.lua` to check formatting.
 
 CI runs the suite on stable Neovim, 0.12.0, and 0.13.0. To reproduce a
 pinned job locally, put that version first on your PATH and run `./scripts/test`.
@@ -117,12 +118,12 @@ without sleeping.
 Edit the option comments in `lua/which-key/defaults.lua` and the highlight
 comments in `lua/which-key/colors.lua`. The config and colors blocks in
 `README.md` come from those files. Edit other README sections directly.
-After the first successful test run, run the following from the repository
-root with Pandoc installed and a checkout of
-[panvimdoc](https://github.com/kdheepak/panvimdoc) in `../panvimdoc`.
+Use Pandoc 3.11 and the [panvimdoc](https://github.com/kdheepak/panvimdoc) revision
+in [CI](.github/workflows/ci.yml). From the repository root with panvimdoc in
+`../panvimdoc`, run the following commands.
 
 ```sh
-LAZY_OFFLINE=1 ./scripts/docs
+./scripts/docs
 ../panvimdoc/panvimdoc.sh --project-name which-key.nvim --input-file README.md \
   --vim-version Neovim --description 'which-key.nvim docs' \
   --no-date true --no-vim-version true --demojify true --treesitter true
@@ -132,6 +133,22 @@ git diff -- README.md doc/which-key.nvim.txt
 Include both generated files in the same change. CI checks the generated
 content with read-only permissions. Publishing a release is a separate
 maintainer decision.
+
+## Stabilization checklist
+
+- [ ] Review `git ls-files` for accidental logs, credentials, local settings and
+  cache files. Preserve the upstream license and credit.
+- [ ] Run the full matrix above. In a real UI, try a counted motion and a
+  named register, cancel a pending delete with Ctrl-C and Escape, then type
+  a new motion. Repeat across buffers, tabs, macro playback and focus changes.
+- [ ] Check popup layout with and without icons, long labels and a narrow
+  split. Verify that a replaced window survives closing the popup.
+- [ ] Check the README examples and regenerate both documentation outputs.
+  Run `:checkhealth which-key` with debugging on. Check that no input or
+  project files were logged.
+- [ ] Review the pins in `tests/minit.lua` and `.github/workflows/`. Test
+  a fresh download and an offline rerun. Check formatting and run actionlint
+  on every workflow. Review issue templates before requesting diagnostics.
 
 ## Open a pull request
 
@@ -155,7 +172,7 @@ on a fresh PR after merging the workflow.
 In the buffer where the example is defined, run `:verbose nmap <leader>hi`
 to see which binding Neovim will execute and where it was set. Run
 `:checkhealth which-key` to inspect spec errors and conflicting prefixes.
-To trace trigger attachment and key replay, pass `{ debug = true }` to
-`setup` at startup and inspect `wk.log` in the working directory. The trace can include typed
-text and commands. Disable it after reproducing the issue and redact
-sensitive input and paths before sharing any part of the log.
+To trace trigger attachment and key replay, set `debug = true` at startup
+and reproduce the problem before running the health check. Events include
+mode changes and trigger counts. Keep traces free of raw input, mapping
+bodies and paths. Review the rest of the health report before sharing it.

@@ -1,18 +1,8 @@
 <!-- Use a scoped title such as "fix(triggers): preserve the pending register". -->
+## Change
 
-## Description
+<!-- Explain the behavior and link any related issue. -->
 
-<!-- Describe the big picture of your changes to communicate to the maintainers
-  why we should accept this pull request. -->
+## Verification
 
-## Related Issue(s)
-
-<!--
-  If this PR fixes any issues, please link to the issue here.
-  - Fixes #<issue_number>
--->
-
-## Screenshots
-
-<!-- Add screenshots of the changes if applicable. -->
-
+<!-- Include Neovim versions, tests and any manual key sequences. Redact private details. -->

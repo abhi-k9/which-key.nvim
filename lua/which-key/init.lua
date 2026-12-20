@@ -33,8 +33,15 @@ function M.setup(opts)
   require("which-key.config").setup(opts)
 end
 
--- Use `require("which-key").add()` instead.
--- The spec is different though, so check the docs!
+--- Identify internal prefix maps without loading the plugin or matching a user-editable description.
+---@param mapping table Entry returned by maplist(), maparg() or nvim_buf_get_keymap().
+---@return boolean
+function M.is_trigger(mapping)
+  local triggers = package.loaded["which-key.triggers"]
+  return triggers ~= nil and triggers.owns(mapping)
+end
+
+--- Use add() with the current mapping spec for new bindings.
 ---@deprecated
 ---@param mappings wk.Spec
 ---@param opts? wk.Mapping

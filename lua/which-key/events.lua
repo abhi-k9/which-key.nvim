@@ -23,7 +23,7 @@ function M.safe(mode_change)
     error(pending, 0)
   end
   if pending ~= "" then
-    return false, "pending " .. ("%q"):format(vim.fn.strtrans(pending))
+    return false, "pending input"
   end
   return true
 end
@@ -60,17 +60,6 @@ end
 
 function M.setup(State)
   local group = vim.api.nvim_create_augroup("wk", { clear = true })
-
-  if Config.debug then
-    vim.on_key(function(_raw, key)
-      if key and #key > 0 then
-        key = vim.fn.keytrans(key)
-        if not key:find("ScrollWheel") and not key:find("Mouse") then
-          Util.debug("on_key", key)
-        end
-      end
-    end)
-  end
 
   vim.api.nvim_create_autocmd("RecordingEnter", {
     group = group,
@@ -255,9 +244,7 @@ function M.setup(State)
     end,
   })
 
-  -- HACK: ModeChanged does not always trigger, so we need to manually
-  -- check for mode changes. This seems to be due to the usage of `:norm` in autocmds.
-  -- See https://github.com/folke/which-key.nvim/issues/787
+  -- :normal inside an autocmd can skip ModeChanged. Poll only for missing modes.
   local timer = uv.new_timer()
   -- Autocommands handle normal changes. Poll more slowly as a fallback for missed events.
   timer:start(0, 250, function()

@@ -115,13 +115,17 @@ describe("modes", function()
       assert.same(mode, Util.mapmode())
       -- Capture the mode during the transition. Feeding the full sequence can
       -- return the editor to Normal mode before the assertion runs.
-      vim.api.nvim_create_autocmd("ModeChanged", {
+      -- Leaving the previous terminal may first emit nt:n. Only observe
+      -- this command's transition out of Normal mode.
+      local id = vim.api.nvim_create_autocmd("ModeChanged", {
+        pattern = "n:*",
         once = true,
         callback = function()
           mode = Util.mapmode()
         end,
       })
       vim.api.nvim_feedkeys(vim.keycode(input), "nitx", false)
+      pcall(vim.api.nvim_del_autocmd, id) -- gg leaves the mode unchanged
       assert.same(output, mode)
     end)
   end
