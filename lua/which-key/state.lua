@@ -57,7 +57,7 @@ function M.check(state, key)
     local is_nowait = node.keymap and (Util.nowait(node.keymap) or not timedout)
     local is_action = node.action ~= nil
     if has_children and not is_nowait and not is_action then
-      Util.debug("continue", node.keys, tostring(state.mode), node.plugin)
+      Util.debug("continue " .. tostring(state.mode))
       return node
     end
   elseif key == "<Esc>" then
@@ -90,17 +90,17 @@ function M.execute(state, key, node)
   end
 
   local keystr = node and node.keys or (state.node.keys .. (key or ""))
-  if not state.mode:xo() then
+  if not state.mode:xo() and state.mode.mode ~= "i" and state.mode.mode ~= "c" then
     -- Replay the count and register with the command. In Visual or
     -- Operator-pending mode Neovim already holds that context.
-    if vim.v.count > 0 and state.mode.mode ~= "i" and state.mode.mode ~= "c" then
+    if vim.v.count > 0 then
       keystr = vim.v.count .. keystr
     end
-    if vim.v.register ~= Util.reg() and state.mode.mode ~= "i" and state.mode.mode ~= "c" then
+    if vim.v.register ~= Util.reg() then
       keystr = '"' .. vim.v.register .. keystr
     end
   end
-  Util.debug("feedkeys", tostring(state.mode), keystr)
+  Util.debug("feedkeys " .. tostring(state.mode))
   local feed = vim.keycode(keystr)
   vim.api.nvim_feedkeys(feed, "mit", false)
 end
@@ -145,11 +145,10 @@ function M.step(state)
   if not ok then
     -- getcharstr consumes Ctrl-C before Neovim can cancel the command.
     cancel_command(state)
-    Util.debug("nok", char)
+    Util.debug("interrupted")
     return nil, true
   end
   local key = vim.fn.keytrans(char)
-  Util.debug("got", key)
 
   local node = M.check(state, key)
   if node == state.node then
@@ -160,13 +159,7 @@ end
 
 ---@param opts? wk.Filter
 local function start(opts)
-  Util.trace("State(start)", function()
-    local mode = opts and opts.mode or Util.mapmode()
-    local buf = opts and opts.buf or 0
-    local keys = opts and opts.keys or ""
-    return { "Mode(" .. mode .. ":" .. buf .. ") Node(" .. keys .. ")", opts }
-  end)
-
+  Util.trace("State(start)")
   opts = vim.tbl_extend("force", {}, opts or {})
   local mode = Buf.get(vim.tbl_extend("force", opts, { update = true }))
   if not mode then

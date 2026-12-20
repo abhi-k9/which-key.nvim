@@ -27,6 +27,22 @@ describe("trigger ownership", function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
+  it("identifies installed callbacks across the public keymap APIs", function()
+    local wk = require("which-key")
+    local actual = lookup()
+    local function found(maps)
+      for _, map in ipairs(maps) do
+        if map.callback == actual.callback then
+          return wk.is_trigger(map)
+        end
+      end
+    end
+    assert.is_true(wk.is_trigger(actual))
+    assert.is_true(found(vim.fn.maplist()))
+    assert.is_true(found(vim.api.nvim_buf_get_keymap(buf, "n")))
+    assert.is_false(wk.is_trigger({ desc = actual.desc }))
+  end)
+
   it("restores a deleted trigger on refresh", function()
     vim.keymap.del("n", ";", { buf = buf })
     refresh()

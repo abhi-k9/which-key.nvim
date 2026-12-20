@@ -52,4 +52,27 @@ describe("built-in sources", function()
     assert.equal(62, #items)
     assert.equal("Z", items[62].key)
   end)
+
+  it("never reads a terminal clipboard just to draw the register picker", function()
+    local old, loaded, features = vim.g.clipboard, vim.g.loaded_clipboard_provider, vim.g.termfeatures
+    local getreg, queried = vim.fn.getreg, {}
+    vim.g.loaded_clipboard_provider = 2
+    vim.fn.getreg = function(key)
+      if key == "+" or key == "*" then
+        queried[#queried + 1] = key
+      end
+      return ""
+    end
+    vim.g.clipboard = "osc52"
+    Registers.expand()
+    vim.g.clipboard = { name = "OSC 52" }
+    Registers.expand()
+    vim.g.clipboard, vim.g.termfeatures = nil, { osc52 = true }
+    Registers.expand()
+    vim.g.clipboard = "pbcopy"
+    Registers.expand()
+    vim.fn.getreg = getreg
+    vim.g.clipboard, vim.g.loaded_clipboard_provider, vim.g.termfeatures = old, loaded, features
+    assert.same({ "*", "+" }, queried)
+  end)
 end)

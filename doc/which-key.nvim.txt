@@ -24,7 +24,8 @@ Table of Contents                           *which-key.nvim-table-of-contents*
 **WhichKey** shows available Neovim keybindings in a popup as you type.
 
 This fork of folke/which-key.nvim <https://github.com/folke/which-key.nvim>
-targets Neovim 0.12 and newer. See NEWS.md <NEWS.md> for changes in this fork.
+supports Neovim 0.12 and 0.13. Press a prefix, pause to see the choices, then
+type the next key or press `<Esc>` to cancel.
 
 
 
@@ -37,7 +38,7 @@ FEATURES                                   *which-key.nvim-which-key-features*
 - **Customizable Layouts**: choose from `classic`, `modern`, and `helix` presets or customize the window.
 - **Flexible Sorting**: sort by `local`, `order`, `group`, `alphanum`, `mod`, `natural`, `case`, `desc`, or `manual`.
 - **Formatting**: customizable key labels and descriptions
-- **Icons**: integrates with mini.icons <https://github.com/echasnovski/mini.icons> and nvim-web-devicons <https://github.com/nvim-tree/nvim-web-devicons>
+- **Icons**: integrates with mini.icons <https://github.com/nvim-mini/mini.icons> and nvim-web-devicons <https://github.com/nvim-tree/nvim-web-devicons>
 - **Delay**: delay is independent of `timeoutlen`
 - **Plugins**: built-in plugins for marks, registers, presets, and spelling suggestions
 - **Operators, Motions, Text Objects**: help for operators, motions and text objects
@@ -48,7 +49,7 @@ REQUIREMENTS                           *which-key.nvim-which-key-requirements*
 
 - **Neovim** 0.12.0 or newer, including 0.13.
 - for proper icons support:
-    - mini.icons <https://github.com/echasnovski/mini.icons> _(optional)_
+    - mini.icons <https://github.com/nvim-mini/mini.icons> _(optional)_
     - nvim-web-devicons <https://github.com/nvim-tree/nvim-web-devicons> _(optional)_
     - a Nerd Font <https://www.nerdfonts.com/> **(optional)**
 
@@ -279,7 +280,7 @@ Default Options ~
         ft = {},
         bt = {},
       },
-      debug = false, -- log input to ./wk.log, which may include sensitive text
+      debug = false, -- keep up to 200 events in memory for :checkhealth which-key
     }
 <
 
@@ -298,13 +299,10 @@ Use a mapping spec to name a prefix (`group`), label an existing binding
 second element. A description alone adds a label for keys that Neovim or
 another plugin already handles.
 
-
-  [!WARNING] The **mappings spec** changed in `v3`, so make sure to only use the
-  new `add` method if you updated your existing mappings.
 Mappings can be added as part of the config `opts.spec`, or can be added later
 using `require("which-key").add()`. Parsing preserves the original spec, so a
-helper can reuse it in multiple buffers. `wk.add()` can be called multiple
-times from anywhere in your config files.
+helper can reuse it in multiple buffers. For an older `register()` spec, run
+`:checkhealth which-key` to see a suggested conversion to `add()`.
 
 A mapping has the following attributes:
 
@@ -330,6 +328,10 @@ A buffer-local spec takes precedence over a global description for the same
 keys. Wiping the buffer releases its local specs. Renaming the buffer keeps
 them. The `show({ global = false })` filter uses binding scope even when
 `mapleader` and `maplocalleader` are identical.
+
+When listing keymaps from `vim.fn.maplist()` or `nvim_buf_get_keymap()`, use
+`require("which-key").is_trigger(map)` to identify internal prefix callbacks. A
+user mapping can have the same description as a trigger.
 
 Use `expand` for groups whose entries depend on the current editor state. It
 returns a list of mappings with functions as their actions. The buffer picker
@@ -418,7 +420,7 @@ ICONS                                         *which-key.nvim-which-key-icons*
 
 
   [!note] For full support, you need to install either mini.icons
-  <https://github.com/echasnovski/mini.icons> or nvim-web-devicons
+  <https://github.com/nvim-mini/mini.icons> or nvim-web-devicons
   <https://github.com/nvim-tree/nvim-web-devicons>
 There’s multiple ways to set icons for your keymaps:
 
@@ -477,10 +479,12 @@ TROUBLESHOOTING                     *which-key.nvim-which-key-troubleshooting*
     to a disabled value removes existing triggers from that buffer.
 - **Dynamic choices look stale.** Reopen the popup and check the table
     returned by `expand`. Give each choice a distinct shortcut and a function.
-- **Collecting a bug report.** Run `:checkhealth which-key`. For an input
-    trace, set `debug = true` in `setup`, reproduce with non-sensitive text,
-    then disable logging. Review `./wk.log` and redact typed text, commands
-    and private paths before sharing any excerpt.
+- **Collecting a bug report.** Set `debug = true` in `setup`, restart,
+    reproduce the issue and run `:checkhealth which-key`. The most recent
+    200 events stay in memory until exit. WhichKey no longer writes `wk.log`
+    or records keystrokes. Health reports can still contain your mappings
+    and paths. Redact private details before sharing. Check old project
+    directories for logs created by previous versions.
 
 
 HYDRA MODE                               *which-key.nvim-which-key-hydra-mode*
@@ -503,26 +507,26 @@ Four built-in plugins are included with **WhichKey**.
 
 PRESETS ~
 
-Built-in key binding help for `motions`, `text-objects`, `operators`,
-`windows`, `nav`, `z` and `g` and more.
+Enable descriptions for built-in commands with `plugins.presets`. The groups
+are `motions`, `text_objects`, `operators`, `windows`, `nav`, `z` and `g`.
 
 
 MARKS ~
 
-Shows a list of your buffer local and global marks when you hit ` or ’
+Press the backtick or `'` to list buffer-local and global marks.
 
 
 REGISTERS ~
 
 Press `"` in Normal or Visual mode, or `<C-r>` in Insert or Command-line mode.
 The preview formats up to 512 bytes of each register, keeping UTF-8 characters
-intact. Selecting a register uses its full contents.
+intact. Selecting a register uses its full contents. With OSC 52, the popup
+skips terminal clipboard previews to avoid a clipboard request.
 
 
 SPELLING ~
 
-When enabled, this plugin hooks into `z=` and replaces the full-screen spelling
-suggestions window by a list of suggestions within **WhichKey**.
+Press `z=` on a word to choose a spelling suggestion in the popup.
 
 
 COLORS                                       *which-key.nvim-which-key-colors*
@@ -578,12 +582,12 @@ their default link.
 ==============================================================================
 2. Links                                                *which-key.nvim-links*
 
-1. *image*: https://github.com/user-attachments/assets/89277334-dcdc-4b0f-9fd4-02f27012f589
-2. *image*: https://github.com/user-attachments/assets/f8d71a75-312e-4a42-add8-d153493b2633
-3. *image*: https://github.com/user-attachments/assets/e4400a1d-7e71-4439-b6ff-6cbc40647a6f
-4. *image*: https://github.com/user-attachments/assets/43fb0874-7f79-4521-aee9-03e2b0841758
-5. *image*: https://github.com/user-attachments/assets/d8077dcb-56fb-47b0-ad9e-1aba5db16950
-6. *image*: https://github.com/user-attachments/assets/102c7963-329a-40b9-b0a8-72c8656318b7
+1. *WhichKey popup*: https://github.com/user-attachments/assets/89277334-dcdc-4b0f-9fd4-02f27012f589
+2. *WhichKey popup*: https://github.com/user-attachments/assets/f8d71a75-312e-4a42-add8-d153493b2633
+3. *WhichKey popup*: https://github.com/user-attachments/assets/e4400a1d-7e71-4439-b6ff-6cbc40647a6f
+4. *Marks*: https://github.com/user-attachments/assets/43fb0874-7f79-4521-aee9-03e2b0841758
+5. *Register previews*: https://github.com/user-attachments/assets/d8077dcb-56fb-47b0-ad9e-1aba5db16950
+6. *Spelling suggestions*: https://github.com/user-attachments/assets/102c7963-329a-40b9-b0a8-72c8656318b7
 
 Generated by panvimdoc <https://github.com/kdheepak/panvimdoc>
 

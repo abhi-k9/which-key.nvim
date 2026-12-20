@@ -170,7 +170,7 @@ local defaults = {
     ft = {},
     bt = {},
   },
-  debug = false, -- log input to ./wk.log, which may include sensitive text
+  debug = false, -- keep up to 200 events in memory for :checkhealth which-key
 }
 
 return defaults

@@ -87,10 +87,6 @@ function M.get_provider()
   end
 end
 
-function M.have()
-  return M.get_provider() ~= nil
-end
-
 ---@param icon wk.Icon|string
 ---@return string?, string?
 function M.get_icon(icon)

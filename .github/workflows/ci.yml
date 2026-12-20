@@ -9,40 +9,44 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    uses: folke/github/.github/workflows/ci.yml@main
-    with:
-      plugin: which-key.nvim
-      repo: abhi-k9/which-key.nvim
-      # Check generated files in the PR. Keep publishing under maintainer control.
-      docs: false
-      release: false
-
   neovim-compatibility:
     name: Neovim ${{ matrix.version }}
     strategy:
+      fail-fast: false
       matrix:
-        version: ["0.12.0", "0.13.0"]
+        version: [v0.12.0, v0.13.0, stable]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: folke/github/neovim@main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          version: v${{ matrix.version }}
-      - name: Install test dependencies
-        run: sudo apt-get update && sudo apt-get install -y libreadline-dev
+          persist-credentials: false
+      - uses: rhysd/action-setup-vim@6bdd3f21930f4d3603cae241f2addd0df566dad8 # v1
+        with:
+          neovim: true
+          version: ${{ matrix.version }}
       - name: Run tests
         run: ./scripts/test
 
+      - name: Check Lua formatting and stray debug calls
+        if: matrix.version == 'v0.13.0'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors -o stylua.zip \
+            "https://github.com/JohnnyMorganz/StyLua/releases/download/v2.7.0/stylua-linux-x86_64.zip?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo '0614b17b21f02f8ac6f39723c5a2f1920c3421ecefa4e5a79e0e7a871d821849  stylua.zip' | sha256sum --check -
+          unzip -p stylua.zip stylua > stylua
+          chmod +x stylua
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/stylua" --check lua plugin tests scripts/*.lua
+          if git grep -nP '^(?!\s*--).*\bdd\(' -- lua plugin; then exit 1; fi
+
       - name: Regenerate README blocks
-        if: matrix.version == '0.13.0'
-        env:
-          LAZY_OFFLINE: "1"
+        if: matrix.version == 'v0.13.0'
         run: ./scripts/docs
       - name: Regenerate Neovim help
-        if: matrix.version == '0.13.0'
-        uses: kdheepak/panvimdoc@3ff7d8a4c9f0e09719ae3f2d2831f9f3e964680c
+        if: matrix.version == 'v0.13.0'
+        uses: kdheepak/panvimdoc@15695a1da392c3d863e764830ff5feacdcf592de # main
         with:
           vimdoc: which-key.nvim
           version: Neovim
@@ -52,5 +56,5 @@ jobs:
           demojify: true
           treesitter: true
       - name: Check generated documentation
-        if: matrix.version == '0.13.0'
+        if: matrix.version == 'v0.13.0'
         run: git diff --exit-code -- README.md doc/which-key.nvim.txt

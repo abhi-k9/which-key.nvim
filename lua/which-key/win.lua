@@ -43,8 +43,12 @@ function M.new(opts)
   return self
 end
 
+local function owns_window(win, buf)
+  return win ~= nil and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf
+end
+
 function M:valid()
-  return self.buf and vim.api.nvim_buf_is_valid(self.buf) and self.win and vim.api.nvim_win_is_valid(self.win) or false
+  return owns_window(self.win, self.buf)
 end
 
 function M:hide()
@@ -57,12 +61,18 @@ function M:hide()
   local buf, win = self.buf, self.win
   self.buf, self.win = nil, nil
 
+  local retries = 3
   local function try_close()
-    pcall(vim.api.nvim_win_close, win, true)
-    pcall(vim.api.nvim_buf_delete, buf, { force = true })
-    win = win and vim.api.nvim_win_is_valid(win) and win or nil
-    buf = buf and vim.api.nvim_buf_is_valid(buf) and buf or nil
-    if win or buf then
+    if owns_window(win, buf) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+    -- Textlock can delay disposal. A permanent editor error must not spin
+    -- the main loop or close a window that has acquired a different buffer.
+    if retries > 0 and buf and vim.api.nvim_buf_is_valid(buf) then
+      retries = retries - 1
       vim.schedule(try_close)
     end
   end
@@ -86,6 +96,7 @@ function M:show(opts)
     return vim.api.nvim_win_set_config(self.win, win_opts)
   end
 
+  self:hide()
   local ei = vim.go.eventignore
   -- Opening and configuring the scratch buffer can fire user autocmds.
   -- Restore the editor-wide setting even if Neovim rejects a window option.
@@ -114,8 +125,7 @@ function M:scroll(up)
   local view = vim.api.nvim_win_call(self.win, vim.fn.winsaveview)
   local top = view.topline ---@type number
   top = top + delta
-  top = math.max(top, 1)
-  top = math.min(top, vim.api.nvim_buf_line_count(self.buf) - height + 1)
+  top = math.max(1, math.min(top, vim.api.nvim_buf_line_count(self.buf) - height + 1))
   vim.api.nvim_win_call(self.win, function()
     vim.fn.winrestview({ topline = top, lnum = top })
   end)

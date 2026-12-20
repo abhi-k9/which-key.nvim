@@ -53,15 +53,20 @@ function M.expand()
 
   -- Reading + or * can contact the terminal clipboard. For OSC 52, show a
   -- placeholder so opening the register menu doesn't issue a clipboard query.
-  local is_osc52 = vim.g.clipboard and vim.g.clipboard.name == "OSC 52"
+  local provider = vim.g.clipboard
+  -- Neovim also selects OSC 52 automatically on a capable terminal.
+  local is_osc52 = provider == "osc52"
+    or (type(provider) == "table" and provider.name == "OSC 52")
+    or (not provider and vim.o.clipboard == "" and (vim.g.termfeatures or {}).osc52)
   local has_clipboard = vim.g.loaded_clipboard_provider == 2
 
   for i = 1, #M.registers, 1 do
     local key = M.registers:sub(i, i)
     local value = ""
-    if is_osc52 and key:match("[%+%*]") then
-      value = "OSC 52 detected, register not checked to maintain compatibility"
-    elseif has_clipboard or not key:match("[%+%*]") then
+    local clipboard = key == "+" or key == "*"
+    if is_osc52 and clipboard then
+      value = "OSC 52 clipboard preview disabled"
+    elseif has_clipboard or not clipboard then
       local ok, reg_value = pcall(vim.fn.getreg, key, 1)
       value = (ok and reg_value or "") --[[@as string]]
     end
