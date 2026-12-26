@@ -66,7 +66,10 @@ function Mode:attach()
     end
   end)
 
-  if Config.triggers.modes[self.mode] then
+  -- ModeChanged already starts the operator tree. After a motion count,
+  -- a second Lua prefix map would finish the operator before its replayed
+  -- keys arrive, making Neovim execute them in Normal mode.
+  if self.mode ~= "o" and Config.triggers.modes[self.mode] then
     -- Returning false prunes the walk. Once a prefix can open WhichKey,
     -- the active session can read the remaining keys itself.
     self.tree:walk(function(node)

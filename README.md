@@ -352,10 +352,15 @@ wk.add({
 ## 🎯 Triggers
 
 By default, `opts.triggers` contains `{ "<auto>", mode = "nxso" }`. WhichKey
-installs prefix keymaps in Normal (`n`), Visual (`x`), Select (`s`), and
-Operator-pending (`o`) modes. In Visual and Operator-pending modes, it can
-also open on the `ModeChanged` event. Use `opts.triggers` to choose the modes
-and prefixes.
+installs prefix keymaps in Normal (`n`), Visual (`x`) and Select (`s`) modes.
+It also opens on `ModeChanged` in Visual and Operator-pending (`o`) modes.
+Use `opts.triggers` to choose the modes and prefixes.
+
+Counts and named registers carry through a Normal or Visual prefix. With a
+Visual mapping on `<leader>M`, type `Vj"a5<leader>M` to call it on two lines
+with `v:register` set to `a` and `v:count` set to 5. The selection stays active
+until the mapping changes it. After an operator, Neovim combines the counts
+itself. For example, `2d3w` deletes six words.
 
 WhichKey schedules its input loop so later `ModeChanged` handlers can update
 the statusline while you pause after `v` or `d`. If you already typed a motion,
