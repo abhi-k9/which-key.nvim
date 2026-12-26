@@ -54,6 +54,12 @@ The runtime modules below live in `lua/which-key/`.
    `start` finds the prefix, `step` reads input, and `check` decides whether
    to descend, navigate, or execute. For the example, `execute` suspends
    the triggers and feeds the sequence back to Neovim to run `:pwd`.
+   The session saves the register and count before callbacks can change
+   Neovim's command state. Visual prefix maps consume both just like Normal
+   maps. Insert and Command-line replay would insert those characters.
+   An operator already owns its count and register. Its automatic trigger
+   runs from `ModeChanged` alone because a Lua prefix mapping after a motion
+   count can end the operator before the replay reaches Neovim.
    A mapping that replays itself can re-enter after `start` returns. The
    recursion guard allows 50 starts per 500 ms window, measured from the
    first start. Resetting the window on each key would count sustained
@@ -107,7 +113,7 @@ to send Escape after 240 ms for Visual mode, or `w` for `2d`. Record elapsed
 time at entry to the later statusline handler. Alternate checkouts between
 runs and compare medians on the same Neovim version.
 
-For changes to key replay, run `./scripts/test tests/integration_spec.lua`.
+For changes to key replay, run `./scripts/test tests/integration_spec.lua tests/replay_spec.lua`.
 The tests drive the input loop, inspect the rendered buffer and verify which
 action ran. `tests/triggers_spec.lua` checks ownership and option changes.
 The focus-loss tests inject a timer so they can exercise stale callbacks

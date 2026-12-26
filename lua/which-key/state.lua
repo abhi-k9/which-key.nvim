@@ -11,6 +11,7 @@ local M = {}
 ---@class wk.State
 ---@field mode wk.Mode
 ---@field win number
+---@field prefix string Count and register consumed by the trigger
 ---@field node wk.Node
 ---@field filter wk.Filter
 ---@field snapshot wk.Snapshot
@@ -90,18 +91,8 @@ function M.execute(state, key, node)
   end
 
   local keystr = node and node.keys or (state.node.keys .. (key or ""))
-  if not state.mode:xo() and state.mode.mode ~= "i" and state.mode.mode ~= "c" then
-    -- Replay the count and register with the command. In Visual or
-    -- Operator-pending mode Neovim already holds that context.
-    if vim.v.count > 0 then
-      keystr = vim.v.count .. keystr
-    end
-    if vim.v.register ~= Util.reg() then
-      keystr = '"' .. vim.v.register .. keystr
-    end
-  end
   Util.debug("feedkeys " .. tostring(state.mode))
-  local feed = vim.keycode(keystr)
+  local feed = state.prefix .. vim.keycode(keystr)
   vim.api.nvim_feedkeys(feed, "mit", false)
 end
 
@@ -157,10 +148,22 @@ function M.step(state)
   return node, key == "<Esc>"
 end
 
+-- Normal and Visual prefix maps consume the register and count. An operator
+-- still owns both, and adding them in Insert or Command-line would type text.
+local function command_prefix(mode)
+  if mode == "o" or mode == "i" or mode == "c" then
+    return ""
+  end
+  local register = vim.v.register ~= Util.reg() and '"' .. vim.v.register or ""
+  return register .. (vim.v.count > 0 and vim.v.count or "")
+end
+
 ---@param opts? wk.Filter
 local function start(opts)
   Util.trace("State(start)")
   opts = vim.tbl_extend("force", {}, opts or {})
+  -- Expansion and getcharstr can run callbacks before we replay the keys.
+  local prefix = command_prefix(opts.mode or Util.mapmode())
   local mode = Buf.get(vim.tbl_extend("force", opts, { update = true }))
   if not mode then
     Util.debug("no mode")
@@ -199,6 +202,7 @@ local function start(opts)
 
   M.state = {
     mode = mode,
+    prefix = prefix,
     win = vim.api.nvim_get_current_win(),
     node = node,
     filter = opts,
