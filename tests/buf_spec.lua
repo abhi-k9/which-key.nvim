@@ -58,7 +58,20 @@ describe("buffer lifecycle", function()
       end))
     end)
     assert.equal(target, api.nvim_get_current_buf())
-    local restored = vim.wait(1500, attached)
+    assert(vim.wait(1500, attached))
+
+    -- A second background enter must not divert the missed-mode poll.
+    -- Let its callbacks drain in the foreground, then invalidate the cache
+    -- without requesting an immediate rebuild.
+    api.nvim_exec_autocmds("BufEnter", { buffer = second })
+    local cleared = false
+    vim.schedule(function()
+      Buf.clear({ buf = target })
+      cleared = not attached()
+    end)
+    local restored = vim.wait(1500, function()
+      return cleared and attached()
+    end)
     api.nvim_win_close(float, true)
     api.nvim_buf_delete(first, { force = true })
     api.nvim_buf_delete(second, { force = true })

@@ -127,12 +127,12 @@ function Mode:update()
   ---@cast mappings wk.Keymap[]
 
   for _, mapping in ipairs(mappings) do
-    if Triggers.owns(mapping) then
-      -- ignore which-key triggers
-    elseif Util.is_nop(mapping.rhs) then
-      self.tree:add(mapping, true)
-    elseif mapping.lhs:sub(1, 6) ~= "<Plug>" and mapping.lhs:sub(1, 5) ~= "<SNR>" then
-      self.tree:add(mapping)
+    if not Triggers.owns(mapping) then
+      if Util.is_nop(mapping.rhs) then
+        self.tree:add(mapping, true)
+      elseif mapping.lhs:sub(1, 6) ~= "<Plug>" and mapping.lhs:sub(1, 5) ~= "<SNR>" then
+        self.tree:add(mapping)
+      end
     end
   end
 
