@@ -27,6 +27,46 @@ describe("buffer lifecycle", function()
     assert.equal(mode, Buf.get({ buf = first, mode = "n" }))
   end)
 
+  it("restores foreground hints after a nonfocused float enters another buffer", function()
+    local api = vim.api
+    local target = api.nvim_get_current_buf()
+    vim.keymap.set("n", "<Space>f", function() end, { buf = target, desc = "Find" })
+    Buf.clear({ buf = target })
+    Buf.get()
+    local function attached()
+      return require("which-key.triggers").owns(vim.fn.maparg("<Space>", "n", false, true))
+    end
+    assert(vim.wait(1000, attached))
+
+    local first, second = api.nvim_create_buf(false, true), api.nvim_create_buf(false, true)
+    local float = api.nvim_open_win(first, false, { relative = "editor", row = 0, col = 0, width = 8, height = 2 })
+    api.nvim_win_set_buf(float, second)
+    api.nvim_win_call(float, function()
+      -- Older editors may omit BufEnter for a nonfocused window.
+      api.nvim_exec_autocmds("BufEnter", { buffer = second })
+    end)
+    api.nvim_exec_autocmds("LspAttach", { buffer = target, data = { client_id = -1 } })
+    assert.is_false(attached())
+    -- Drain the scheduled refresh in a temporary window context.
+    api.nvim_win_call(float, function()
+      local drained = false
+      vim.schedule(function()
+        drained = true
+      end)
+      assert(vim.wait(500, function()
+        return drained
+      end))
+    end)
+    assert.equal(target, api.nvim_get_current_buf())
+    local restored = vim.wait(1500, attached)
+    api.nvim_win_close(float, true)
+    api.nvim_buf_delete(first, { force = true })
+    api.nvim_buf_delete(second, { force = true })
+    vim.keymap.del("n", "<Space>f", { buf = target })
+    Buf.clear({ buf = target })
+    assert.is_true(restored)
+  end)
+
   it("does not reinstall pending triggers after their buffer mode is cleared", function()
     local buf = vim.api.nvim_create_buf(false, true)
     vim.keymap.set("n", ";x", function() end, { buf = buf })

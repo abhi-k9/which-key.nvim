@@ -482,6 +482,8 @@ TROUBLESHOOTING                     *which-key.nvim-which-key-troubleshooting*
 - **Only some buffers are affected.** Inspect `:setlocal filetype? buftype?`
     and compare them with `disable.ft` and `disable.bt`. Changing either option
     to a disabled value removes existing triggers from that buffer.
+    After a language server attaches, pause at the leader in the editing
+    window. Its hints should return even if a floating preview changed buffers.
 - **Dynamic choices look stale.** Reopen the popup and check the table
     returned by `expand`. Give each choice a distinct shortcut and a function.
 - **Collecting a bug report.** Set `debug = true` in `setup`, restart,

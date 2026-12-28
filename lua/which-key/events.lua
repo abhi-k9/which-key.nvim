@@ -194,7 +194,13 @@ function M.setup(State)
     callback = function(ev)
       Buf.clear({ buf = ev.buf })
       if ev.buf == vim.api.nvim_get_current_buf() then
-        vim.schedule(Buf.get)
+        local mode = Util.mapmode()
+        vim.schedule(function()
+          -- A temporary window context can be active when this callback runs.
+          if vim.api.nvim_buf_is_loaded(ev.buf) then
+            Buf.get({ buf = ev.buf, mode = mode })
+          end
+        end)
       end
     end,
   })
@@ -237,7 +243,11 @@ function M.setup(State)
   vim.api.nvim_create_autocmd({ "BufEnter" }, {
     group = group,
     callback = function(ev)
-      current_buf = ev.buf ---@type number
+      -- An unfocused float can emit BufEnter without gaining focus. Read
+      -- the foreground buffer once Neovim has restored the window context.
+      vim.schedule(function()
+        current_buf = vim.api.nvim_get_current_buf()
+      end)
       Util.trace(ev.event .. "(" .. ev.buf .. ")")
       Buf.get()
       Util.trace()

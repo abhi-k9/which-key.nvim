@@ -116,6 +116,11 @@ runs and compare medians on the same Neovim version.
 For changes to key replay, run `./scripts/test tests/integration_spec.lua tests/replay_spec.lua`.
 The tests drive the input loop, inspect the rendered buffer and verify which
 action ran. `tests/triggers_spec.lua` checks ownership and option changes.
+The float regression adapts
+[the trigger report](https://github.com/folke/which-key.nvim/issues/1074)
+and [Mohamed-El-Mouhib’s fix](https://github.com/folke/which-key.nvim/pull/1076).
+It swaps a preview buffer and processes the queued LSP refresh inside the
+float. The leader trigger must return to the editing buffer.
 The focus-loss tests inject a timer so they can exercise stale callbacks
 without sleeping.
 
